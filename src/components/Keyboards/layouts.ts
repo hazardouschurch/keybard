@@ -252,6 +252,34 @@ export const LAYOUTS: Record<string, LayoutDefinition> = {
             "",
         ]
     },
+    swedish: {
+        label: "Swedish",
+        value: "swedish",
+        default: [
+            "{escape} {f1} {f2} {f3} {f4} {f5} {f6} {f7} {f8} {f9} {f10} {f11} {f12}",
+            "½ 1 2 3 4 5 6 7 8 9 0 + ´ {backspace}",
+            "{tab} q w e r t y u i o p å ¨",
+            "{capslock} a s d f g h j k l ö ä ' {enter}",
+            "{shiftleft} < z x c v b n m , . - {shiftright}",
+            "{controlleft} {altleft} {metaleft} {space} {metaright} {altright} {controlright}",
+        ],
+        shift: [
+            "{escape} {f1} {f2} {f3} {f4} {f5} {f6} {f7} {f8} {f9} {f10} {f11} {f12}",
+            "§ ! \" # ¤ % & / ( ) = ? ` {backspace}",
+            "{tab} Q W E R T Y U I O P Å ^",
+            "{capslock} A S D F G H J K L Ö Ä * {enter}",
+            "{shiftleft} > Z X C V B N M ; : _ {shiftright}",
+            "{controlleft} {altleft} {metaleft} {space} {metaright} {altright} {controlright}",
+        ],
+        altgr: [
+            "",
+            "{none} {none} @ £ $ € {none} { [ ] } \\ {none} {none}",
+            "{none} {none} {none} € {none} {none} {none} {none} {none} {none} {none} {none} ~",
+            "{none} {none} {none} {none} {none} {none} {none} {none} {none} {none} {none} {none} {none} {none}",
+            "{none} | {none} {none} {none} {none} {none} {none} µ {none} {none} {none} {none}",
+            "",
+        ]
+    },
     swiss: {
         label: "Swiss",
         value: "swiss",
