@@ -141,6 +141,14 @@ describe("the Key legends list order", () => {
         expect(short("English (UK, Colemak)")).toBe("EN UK COLEMAK");
         expect(short("English (Dvorak, intl., with dead keys)")).toBe("EN DVORAK INT…");
         for (const { value } of OS_LAYOUT_ITEMS) expect(shortLayoutLabel(value).length).toBeLessThanOrEqual(14);
+        // A Linux layout named like a Windows one stays apart from it, and from the hand-written one.
+        expect(shortLayoutLabel("xkb-de")).toBe("DE LINUX");
+        // Whatever the current choice, no two entries of a compact select share a short name.
+        for (const { value } of OS_LAYOUT_ITEMS) {
+            const labels = keyLegendsOptions(value, value, true).map((o) => o.label);
+            expect(new Set(labels).size, `${value}: ${labels.join(", ")}`).toBe(labels.length);
+        }
+        for (const id of ["xkb-dk", "xkb-fr", "xkb-ara"]) expect(shortLayoutLabel(id)).toMatch(/ LINUX$/);
     });
 
     it("the selects beside the key pickers use the same order", () => {

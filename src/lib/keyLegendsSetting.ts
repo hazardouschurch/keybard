@@ -93,8 +93,11 @@ function shortOsLabel(label: string): string {
     const paren = name.match(/^([^(]+?)\s*\((.*)\)\s*$/);
     const [language, ...rest] = (paren ? paren[1] : name).split(/\s+/);
     const variant = [...rest, ...(paren ? paren[2].split(/,\s*/) : [])].join(" ");
+    // A Linux layout named like a Windows one keeps its "(Linux)" mark, which may follow the merged names.
+    const linux = / \(Linux\)$/.test(label) && !/\bLinux\b/.test(variant) ? " LINUX" : "";
     const short = `${LANGUAGE_CODES[language] ?? language} ${variant}`.trim().toUpperCase();
-    return short.length > 14 ? `${short.slice(0, 13).trimEnd()}…` : short;
+    const room = 14 - linux.length;
+    return (short.length > room ? `${short.slice(0, room - 1).trimEnd()}…` : short) + linux;
 }
 
 export function shortLayoutLabel(id: string): string {

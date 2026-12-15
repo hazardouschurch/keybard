@@ -288,9 +288,11 @@ export async function detectBrowserLayout(): Promise<BrowserLayout | undefined> 
     let map: ReadonlyMap<string, string>;
     try { map = await keyboard.getLayoutMap(); } catch { return undefined; }
     const first = matchLayoutMap(map);
-    // A hand-written layout matched: that stands. Otherwise compare with the generated layouts too,
-    // loading them first; if they can't load, the hand-written answer is all there is.
-    if (typeof first === "string" || osLayoutsLoaded()) return first;
+    // A hand-written layout matched exactly: that stands, and the generated rows aren't needed. Otherwise
+    // (no match, unsure, or a key or two off) compare with the generated layouts too, loading them first;
+    // if they can't load, the hand-written answer is all there is.
+    const exactHand = score(BROWSER_LAYOUT_IDS, (code) => map.get(code))[0]?.[1] === 0;
+    if ((typeof first === "string" && exactHand) || osLayoutsLoaded()) return first;
     try { await loadOsLayouts(); } catch { return first; }
     return matchLayoutMap(map);
 }
