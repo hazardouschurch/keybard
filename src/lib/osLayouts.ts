@@ -40,9 +40,12 @@ const wrapAltGr = (r: string[]) => ["", `${r[0]} {none}`, `{none} ${r[1]}`, `{no
 
 type Rows = [label: string, base: string[], shift: string[], altgr: string[] | null];
 
-let loaded = false;
+/** Where the generated rows are: not asked for yet, on their way, in LAYOUTS, or failed to load. */
+export type OsLayoutsState = "idle" | "loading" | "loaded" | "failed";
+let state: OsLayoutsState = "idle";
 let loading: Promise<void> | null = null;
 const listeners = new Set<() => void>();
+const setState = (next: OsLayoutsState) => { if (state !== next) { state = next; listeners.forEach((fn) => fn()); } };
 
 /** Adds the generated layouts' rows to LAYOUTS (and their key maps). */
 export function registerOsLayouts(data: Record<string, Rows>) {
@@ -51,23 +54,39 @@ export function registerOsLayouts(data: Record<string, Rows>) {
         LAYOUTS[id] = { label, value: id, default: wrap(base), shift: wrap(shift), ...(altgr ? { altgr: wrapAltGr(altgr) } : {}) };
         LAYOUT_KEY_MAPS[id] = positionalKeyMap(LAYOUTS[id]);
     }
-    loaded = true;
-    listeners.forEach((fn) => fn());
+    generationListeners.forEach((fn) => fn());
+    setState("loaded");
 }
+/** Told when the generated rows arrive (autoLegends clears what it built from the earlier set). */
+const generationListeners = new Set<() => void>();
+export const onOsLayoutsRegistered = (fn: () => void) => { generationListeners.add(fn); };
 
-/** Loads the generated layouts' rows once; later calls get the same promise. */
+/**
+ * Loads the generated layouts' rows once; calls while they load get the same promise. A failed load
+ * (offline, a stale deploy) rejects, and the next call tries again.
+ */
 export function loadOsLayouts(): Promise<void> {
-    if (loaded) return Promise.resolve();
-    loading ??= import("@/data/osLayouts.json").then((m) => registerOsLayouts((m.default ?? m) as unknown as Record<string, Rows>));
+    if (state === "loaded") return Promise.resolve();
+    if (!loading) {
+        setState("loading");
+        loading = import("@/data/osLayouts.json")
+            .then((m) => registerOsLayouts((m.default ?? m) as unknown as Record<string, Rows>))
+            .catch((err) => { loading = null; setState("failed"); throw err; });
+    }
     return loading;
 }
 
-export const osLayoutsLoaded = () => loaded;
+export const osLayoutsLoaded = () => state === "loaded";
+export const osLayoutsState = () => state;
 
 const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
+/** Where the generated rows are; re-renders when that changes. */
+export function useOsLayoutsState(): OsLayoutsState {
+    return useSyncExternalStore(subscribe, osLayoutsState, osLayoutsState);
+}
 /** True once the generated layouts' rows are in LAYOUTS; re-renders when they arrive. */
 export function useOsLayoutsLoaded(): boolean {
-    return useSyncExternalStore(subscribe, osLayoutsLoaded, osLayoutsLoaded);
+    return useOsLayoutsState() === "loaded";
 }
 
 /** The layout to draw for `id` right now: a generated layout whose rows haven't loaded yet draws US meanwhile. */

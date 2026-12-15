@@ -1,5 +1,6 @@
 import type { SettingDefinition } from "@/types/settings.types";
 import { QMK_SETTINGS } from "@/constants/qmk-settings";
+import { isOsLayoutId } from "@/lib/osLayouts";
 import { TYPING_BEHAVIOR_SECTIONS, type SettingsBlock, type SettingsRow, type SettingsSection } from "./layout";
 
 /**
@@ -67,10 +68,13 @@ export type DefinitionLookup = (name: string) => SettingDefinition | undefined;
 export const rowKey = (row: SettingsRow) => ("block" in row ? `block:${row.block}` : row.setting);
 
 /**
- * A select's choices as search text. A long list (Key legends offers every OS layout) gives only each
- * choice's first word, the language ("Swedish"), so a word deep in one layout's name ("Updated") doesn't find it.
+ * A select's choices as search text. Key legends offers every generated OS layout too: those give only
+ * the first of the names a merged layout carries ("English (Dvorak)" of "English (Dvorak) / ..."), so a
+ * word deep in a long label ("Updated") doesn't find the row; the hand-written layouts give their whole
+ * label ("English (UK)", "Portuguese (Brazil)").
  */
-const itemWords = (items: { label: string }[]) => (items.length > 40 ? items.map((i) => i.label.split(/[\s(/]/)[0]) : items.map((i) => i.label));
+const itemWords = (items: { label: string; value: string | number }[]) =>
+    items.map((i) => (isOsLayoutId(i.value) ? i.label.split(" / ")[0] : i.label));
 
 /** All the text a row can be found by, lowercased. */
 export function rowHaystack(row: SettingsRow, lookup: DefinitionLookup): string {

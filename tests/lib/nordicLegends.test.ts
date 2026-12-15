@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { LAYOUTS, keycodeForToken, getLabelForKeycode } from "@/components/Keyboards/layouts";
 import { positionalLegends } from "@/lib/shiftedLegends";
 import { AUTO_LAYOUT_IDS, classifyLayoutMap, matchLayoutMap, overlayLayoutFor, resolveKeyLegends } from "@/lib/autoLegends";
-import { KEY_LEGENDS_ITEMS, keyLegendsOptions } from "@/lib/keyLegendsSetting";
+import { KEY_LEGENDS_ITEMS, keyLegendsOptions, MORE_LAYOUTS } from "@/lib/keyLegendsSetting";
+import { isOsLayoutId } from "@/lib/osLayouts";
 
 /**
  * What a browser on Windows reports for each key with no modifier (navigator.keyboard.getLayoutMap),
@@ -127,12 +128,14 @@ describe("the Key legends list order", () => {
         expect(compact.map((o) => o.label).slice(0, 3)).toEqual(["AUTO", "US", "UK"]);
         expect(compact.find((o) => o.value === "swedish")?.label).toBe("SV/FI");
         expect(compact.find((o) => o.value === "us_intl")?.label).toBe("US-INTL");
-        for (const o of compact) expect(o.label).not.toMatch(/_/);
+        for (const o of compact) expect(o.label).not.toMatch(/_|^WIN-|^XKB-/);
+        expect(compact.at(-1)?.label).toBe("MORE…");
     });
 
     it("the selects beside the key pickers use the same order", () => {
         const values = keyLegendsOptions("auto", "swedish").map((o) => o.value);
-        expect(values).toEqual(KEY_LEGENDS_ITEMS.map((i) => i.value));
+        expect(values).toEqual(KEY_LEGENDS_ITEMS.filter((i) => !isOsLayoutId(i.value)).map((i) => i.value).concat(MORE_LAYOUTS));
+        expect(keyLegendsOptions("auto", "swedish").at(-1)?.label).toBe("More…");
         expect(keyLegendsOptions("auto", "swedish")[0].label).toBe("Automatic: Swedish / Finnish");
     });
 });

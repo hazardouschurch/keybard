@@ -88,8 +88,8 @@ describe("the browser's keyboard map", () => {
 
     it("on a Mac, trusts only an exact match", () => {
         expect(matchLayoutMap(mapFor("german"), true)).toBe("german");
-        expect(matchLayoutMap(mapFor("german", { Backquote: "̂" }), true)).toEqual({ unsure: ["german"] });
-        expect(matchLayoutMap(mapFor("german", { Backquote: "̂" }), false)).toBe("german");
+        expect(matchLayoutMap(mapFor("german", { Backquote: "°" }), true)).toEqual({ unsure: ["german"] });
+        expect(matchLayoutMap(mapFor("german", { Backquote: "°" }), false)).toBe("german");
         expect(resolveKeyLegends("auto", undefined, { unsure: ["german"] }).text).toBe("Keybard can't be sure your computer uses German, so keys show English (US). Choose your layout to change that.");
         // A layout chosen by hand is unaffected.
         expect(resolveKeyLegends("german", undefined, { unsure: ["us", "uk"] })).toMatchObject({ layoutId: "german", source: "chosen" });

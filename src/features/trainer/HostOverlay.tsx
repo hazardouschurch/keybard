@@ -16,7 +16,9 @@ export default function HostOverlay() {
     // A generated layout's rows load on first use; until then the keys show US.
     const osLayoutsReady = useOsLayoutsLoaded();
     const wantedLayout = state ? overlayLayoutFor(state.config.layoutId, state.osLayout) : 'us';
-    useEffect(() => { if (isOsLayoutId(wantedLayout) && !osLayoutsReady) void loadOsLayouts(); }, [wantedLayout, osLayoutsReady]);
+    useEffect(() => {
+        if (isOsLayoutId(wantedLayout) && !osLayoutsReady) loadOsLayouts().catch(() => { /* keys keep showing US */ });
+    }, [wantedLayout, osLayoutsReady]);
     const keys = useMemo(() => {
         if (!state?.valid || !state.board) return [];
         try { return surfaceKeys(state.board, state.active, state.default ?? state.config.manualDefault, state.config.hands, drawableLayout(wantedLayout), state.modifiers, { shifted: state.config.shiftedLegends, altgr: state.config.altgrLegends }); }

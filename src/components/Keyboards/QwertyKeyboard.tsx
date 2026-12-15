@@ -1,5 +1,6 @@
 import { FunctionComponent, useState, useRef, useLayoutEffect, useEffect } from "react";
 import { keyLegendsOptions } from "@/lib/keyLegendsSetting";
+import { useChooseKeyLegends } from "@/hooks/useChooseKeyLegends";
 import { usePreviewedLayerColors } from "@/hooks/useLayerColorPreview";
 import { useKeyBinding } from "@/contexts/KeyBindingContext";
 import { useLayer } from "@/contexts/LayerContext";
@@ -35,7 +36,8 @@ const QwertyKeyboard: FunctionComponent<IProps> = ({ onKeyPress: onKeyPressCallb
     // the picker as it is (letters already draw as capitals), so display and binding agree.
     const [pickerShift, setPickerShift] = useState<ModifierSide | null>(null);
     const layoutName: "default" | "shift" = pickerShift ? "shift" : "default";
-    const { internationalLayout, keyLegendsChoice, setInternationalLayout, layoutMode } = useLayoutSettings();
+    const { internationalLayout, keyLegendsChoice, layoutMode } = useLayoutSettings();
+    const chooseKeyLegends = useChooseKeyLegends();
     const { keyboard } = useKeyboard();
     const { selectedLayer } = useLayer();
     const { isBinding } = useKeyBinding();
@@ -240,7 +242,7 @@ const QwertyKeyboard: FunctionComponent<IProps> = ({ onKeyPress: onKeyPressCallb
                         <select
                             className="border rounded text-[10px] text-slate-500 dark:text-neutral-400 py-0.5 px-1 border-gray-200 dark:border-neutral-500 bg-gray-50 dark:bg-neutral-800/60 !outline-none focus:border-gray-300 dark:focus:border-neutral-400 cursor-pointer"
                             value={keyLegendsChoice}
-                            onChange={(e) => setInternationalLayout(e.target.value)}
+                            onChange={(e) => chooseKeyLegends(e.target.value)}
                             title="Keyboard layout"
                         >
                             {keyLegendsOptions(keyLegendsChoice, internationalLayout, true).map((kb) => (<option key={kb.value} value={kb.value}>{kb.label}</option>))}
@@ -251,7 +253,7 @@ const QwertyKeyboard: FunctionComponent<IProps> = ({ onKeyPress: onKeyPressCallb
                         <select
                             className="border rounded-md text-lg text-slate-600 dark:text-neutral-300 py-4 border-none !outline-none focus:border-none focus:outline-none cursor-pointer font-semibold"
                             value={keyLegendsChoice}
-                            onChange={(e) => setInternationalLayout(e.target.value)}
+                            onChange={(e) => chooseKeyLegends(e.target.value)}
                         >
                             {keyLegendsOptions(keyLegendsChoice, internationalLayout).map((kb) => (<option key={kb.value} value={kb.value}>{kb.label}</option>))}
                         </select>

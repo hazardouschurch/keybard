@@ -788,7 +788,7 @@ export function positionKeycode(layoutId: string, code: string): string {
     const kc = SHORT_NAMES[code] ?? code;
     if (kc !== "KC_BSLASH" && kc !== "KC_NONUS_HASH") return kc;
     const layout = LAYOUTS[layoutId] || LAYOUTS.us;
-    const drawn = new Set(layout.default.flatMap((row) => row.split(" ")).filter((t) => t && !/^\{.+\}$/.test(t)).map((t) => keycodeForToken(layoutId, t)));
+    const drawn = new Set(layout.default.flatMap((row) => row.split(" ")).filter((t) => t && !isStructuralToken(t)).map((t) => keycodeForToken(layoutId, t)));
     if (drawn.has(kc)) return kc;
     const other = kc === "KC_BSLASH" ? "KC_NONUS_HASH" : "KC_BSLASH";
     return drawn.has(other) ? other : kc;

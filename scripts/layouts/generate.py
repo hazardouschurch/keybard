@@ -15,6 +15,7 @@ Writes:
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import winreg
@@ -42,6 +43,21 @@ POSITION_ROWS = [
 # The listed hand-written entries' labels, so no generated entry repeats one.
 HAND_LABELS = ["English (US)", "English (UK)", "English (US-International)", "German", "French", "Spanish", "Italian",
                "Portuguese (Brazil)", "Danish", "Swedish / Finnish", "Norwegian", "Swiss", "Arabic", "Russian"]
+# Layouts whose characters depend on the keyboard layer driver (kbd101/kbd106/kbd103): read here they
+# type what the driver of this PC types (US), not what a Japanese or Korean keyboard types.
+LAYER_DRIVER_FILES = {"KBDJPN.DLL", "KBDKOR.DLL"}
+# The words a Windows layout's name shares with a hand-written entry it may be merged into.
+HAND_WORDS = {"us": {"us", "english"}, "us_intl": {"united states-international"}, "uk": {"united kingdom", "english"},
+              "german": {"german"}, "french": {"french"}, "spanish": {"spanish"}, "italian": {"italian"},
+              "br": {"brazilian"}, "danish": {"danish"}, "swiss": {"swiss"}, "russian": {"russian"},
+              "swedish": {"swedish", "finnish"}, "norwegian": {"norwegian"}}
+# KeyboardEvent.code of each scan code Keybard draws (for the browser-map tests).
+SC_CODE = dict(zip([0x29] + list(range(0x02, 0x0E)) + list(range(0x10, 0x1C)) + list(range(0x1E, 0x29)) + list(range(0x2C, 0x36)),
+                   ["Backquote"] + [f"Digit{d}" for d in "1234567890"] + ["Minus", "Equal"]
+                   + [f"Key{c}" for c in "QWERTYUIOP"] + ["BracketLeft", "BracketRight"]
+                   + [f"Key{c}" for c in "ASDFGHJKL"] + ["Semicolon", "Quote"]
+                   + [f"Key{c}" for c in "ZXCVBNM"] + ["Comma", "Period", "Slash"]))
+SC_CODE.update({0x2B: "Backslash", 0x56: "IntlBackslash", 0x73: "IntlRo"})
 LAYOUTS_KEY = r"SYSTEM\CurrentControlSet\Control\Keyboard Layouts"
 
 
@@ -55,8 +71,12 @@ def windows_layouts():
             with winreg.OpenKey(root, klid) as k:
                 try:
                     name = winreg.QueryValueEx(k, "Layout Text")[0]
+                    dll = winreg.QueryValueEx(k, "Layout File")[0].upper()
                 except OSError:
                     continue
+            if dll in LAYER_DRIVER_FILES:
+                print(f"skip {klid} {name}: {dll} depends on the keyboard layer driver", file=sys.stderr)
+                continue
             try:
                 out[klid] = {"name": name, "keys": winlayout.read_layout(klid)}
             except OSError as e:
@@ -172,13 +192,31 @@ def main():
         g = groups.setdefault(sig, {"rows": rows, "members": []})
         g["members"].append((os_name, os_id, name))
         if os_name == "windows" and os_id in HAND_WINDOWS and HAND_WINDOWS[os_id] not in hand_fixture:
-            hand_fixture[HAND_WINDOWS[os_id]] = {"klid": os_id, **full_rows(rows)}
+            dead = {SC_CODE[sc]: keys[sc]["base"][0] for sc in drawn if keys[sc]["base"][1]}
+            hand_fixture[HAND_WINDOWS[os_id]] = {"klid": os_id, **full_rows(rows), "dead": dead}
 
     layouts, index_list, win_map, xkb_map = {}, [], {}, {}
     windows_names = {n for o, _, n, _ in sources if o == "windows"} | set(HAND_LABELS)
-    entries = []
+    def agrees(hand, name):
+        words = set(re.split(r"[\s(),/-]+", name.casefold()))
+        return any((w in words) if " " not in w and "-" not in w else (w in name.casefold()) for w in HAND_WORDS[hand])
+
+    # A group holding a hand-written layout keeps only the members named like it; the others (a layout that
+    # happens to type the same, such as Maori and US) become an entry of their own under their own names.
+    split = []
     for g in groups.values():
         hand = next((HAND_WINDOWS[i] for o, i, _ in g["members"] if o == "windows" and i in HAND_WINDOWS), None)
+        if not hand:
+            split.append(g)
+            continue
+        keep = [m for m in g["members"] if m[1] in HAND_WINDOWS or agrees(hand, m[2])]
+        rest = [m for m in g["members"] if m not in keep]
+        split.append({"rows": g["rows"], "members": keep})
+        if rest:
+            split.append({"rows": g["rows"], "members": rest, "twin": True})
+    entries = []
+    for g in split:
+        hand = None if g.get("twin") else next((HAND_WINDOWS[i] for o, i, _ in g["members"] if o == "windows" and i in HAND_WINDOWS), None)
         win = [m for m in g["members"] if m[0] == "windows"]
         xkb = [m for m in g["members"] if m[0] == "xkb"]
         if hand:
@@ -193,7 +231,7 @@ def main():
         names = [n for _, _, n in win] or [n for _, _, n in xkb]
         label = label_for(names, None if win else first[2])
         # A Linux layout named like a Windows one types something different (else they'd be one entry).
-        if not win and any(n in windows_names for n in names):
+        if not win and any(n in windows_names for n in names) and "(Windows" not in label:
             label += " (Linux)"
         entries.append((gid, hand, label, g))
     for gid, hand, label, g in entries:

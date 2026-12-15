@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { LAYOUTS, isStructuralToken, tokenText } from "@/components/Keyboards/layouts";
 import { isMacOS } from "@/lib/platform";
-import { isKnownLayout, isOsLayoutId, layoutForOsId, layoutLabel, loadOsLayouts, osLayoutsLoaded, OS_LAYOUT_ITEMS } from "@/lib/osLayouts";
+import { isKnownLayout, isOsLayoutId, layoutForOsId, layoutLabel, loadOsLayouts, onOsLayoutsRegistered, osLayoutsLoaded, OS_LAYOUT_ITEMS } from "@/lib/osLayouts";
 
 /**
  * Key legends: Automatic. The legends follow the keyboard layout the computer is using right now.
@@ -143,50 +143,61 @@ export function layoutCodeMap(layoutId: string): Record<string, string> {
 const BROWSER_LAYOUT_IDS = AUTO_LAYOUT_IDS.filter((id) => id !== "us_intl");
 
 /**
- * The layouts the browser's map is compared with: the hand-written ones, then, once their rows are
- * loaded, the generated ones whose unshifted characters differ from every layout before them (the browser
- * sees only unshifted characters, so layouts that differ only at Shift or AltGr read as the first of them).
+ * The generated layouts the browser's map is compared with, once their rows are loaded: those whose
+ * unshifted characters differ from every hand-written layout and every generated one before them (the
+ * browser sees only unshifted characters, so layouts that differ only at Shift or AltGr read as the first
+ * of them). Windows layouts come before Linux ones, so of two that read the same the Windows one is named.
  */
-let browserCandidates: { loaded: boolean; ids: string[] } | null = null;
-function browserLayoutIds(): string[] {
-    const loaded = osLayoutsLoaded();
-    if (browserCandidates?.loaded === loaded) return browserCandidates.ids;
-    const ids: string[] = [...BROWSER_LAYOUT_IDS];
-    if (loaded) {
-        const seen = new Set(ids.map((id) => JSON.stringify(layoutCodeMap(id))));
-        // Windows layouts before Linux ones: of two that read the same, the Windows one is named.
-        const windowsFirst = [...OS_LAYOUT_ITEMS].sort((a, b) => Number(a.value.startsWith("xkb-")) - Number(b.value.startsWith("xkb-")));
-        for (const { value } of windowsFirst) {
-            const sig = JSON.stringify(layoutCodeMap(value));
-            if (!LAYOUTS[value] || seen.has(sig)) continue;
-            seen.add(sig);
-            ids.push(value);
-        }
+let generatedCandidates: string[] | null = null;
+onOsLayoutsRegistered(() => { generatedCandidates = null; });
+function generatedLayoutIds(): string[] {
+    if (!osLayoutsLoaded()) return [];
+    if (generatedCandidates) return generatedCandidates;
+    const seen = new Set(BROWSER_LAYOUT_IDS.map((id) => JSON.stringify(layoutCodeMap(id))));
+    const ids: string[] = [];
+    const windowsFirst = [...OS_LAYOUT_ITEMS].sort((a, b) => Number(a.value.startsWith("xkb-")) - Number(b.value.startsWith("xkb-")));
+    for (const { value } of windowsFirst) {
+        const sig = JSON.stringify(layoutCodeMap(value));
+        if (!LAYOUTS[value] || seen.has(sig)) continue;
+        seen.add(sig);
+        ids.push(value);
     }
-    browserCandidates = { loaded, ids };
-    return ids;
+    return (generatedCandidates = ids);
 }
 
 /**
- * The Automatic layout whose unshifted characters match the browser's keyboard map, or null when none does.
- * Each candidate is compared on its own keys; the best may be one or two keys off (a dead key the browser
- * reports differently). It is `unsure` when it is off at all and another layout is within two keys of it,
- * and, on a Mac, whenever it is not an exact match (Mac layouts aren't the Windows tables the legends follow).
+ * A dead key comes back from the browser as its spacing character or as the combining mark (U+0301 for
+ * ´); the legends hold the spacing character. Both compare as the spacing one.
  */
-export function matchLayoutMap(layoutMap: ReadonlyMap<string, string> | Record<string, string>, mac = isMacOS()): BrowserLayout {
-    const get = (code: string) => (layoutMap instanceof Map ? layoutMap.get(code) : (layoutMap as Record<string, string>)[code]);
+const COMBINING: Record<string, string> = {
+    "\u0300": "`", "\u0301": "´", "\u0302": "^", "\u0303": "~", "\u0304": "¯", "\u0306": "˘", "\u0307": "˙",
+    "\u0308": "¨", "\u030A": "˚", "\u030B": "˝", "\u030C": "ˇ", "\u0327": "¸", "\u0328": "˛",
+};
+const sameChar = (got: string, want: string) => {
+    const g = COMBINING[got] ?? got, w = COMBINING[want] ?? want;
+    return g.toLowerCase() === w.toLowerCase();
+};
+
+type Get = (code: string) => string | undefined;
+
+/** Each candidate's misses against the browser's map, fewest first (a candidate needs 30 keys compared). */
+function score(ids: readonly string[], get: Get): [string, number][] {
     const scores: [string, number][] = [];
-    for (const id of browserLayoutIds()) {
+    for (const id of ids) {
         let misses = 0, compared = 0;
         for (const [code, want] of Object.entries(layoutCodeMap(id))) {
             const got = get(code);
             if (got === undefined) continue;
             compared++;
-            if (got.toLowerCase() !== want.toLowerCase()) misses++;
+            if (!sameChar(got, want)) misses++;
         }
         if (compared >= 30) scores.push([id, misses]);
     }
-    scores.sort((a, b) => a[1] - b[1]);
+    return scores.sort((a, b) => a[1] - b[1]);
+}
+
+/** The best of `scores`: one layout, unsure between close ones, or null when none is within two keys. */
+function decide(scores: [string, number][], mac: boolean): BrowserLayout {
     const [best, next] = scores;
     if (!best || best[1] > 2) return null;
     if (best[1] === 0 && (!next || next[1] > 0)) return best[0];
@@ -195,18 +206,35 @@ export function matchLayoutMap(layoutMap: ReadonlyMap<string, string> | Record<s
     return best[0];
 }
 
+/**
+ * The Automatic layout whose unshifted characters match the browser's keyboard map, or null when none does.
+ * Each candidate is compared on its own keys; the best may be one or two keys off (a dead key the browser
+ * reports differently). It is `unsure` when it is off at all and another layout is within two keys of it,
+ * and, on a Mac, whenever it is not an exact match (Mac layouts aren't the Windows tables the legends follow).
+ *
+ * The hand-written layouts are compared first, and their answer stands when it names one. Only when none
+ * of them matches, or the match is unsure, are the generated layouts (once loaded) consulted: one of them
+ * is taken when it matches exactly and nothing else, hand-written or generated, is as close.
+ */
+export function matchLayoutMap(layoutMap: ReadonlyMap<string, string> | Record<string, string>, mac = isMacOS()): BrowserLayout {
+    const get: Get = (code) => (layoutMap instanceof Map ? layoutMap.get(code) : (layoutMap as Record<string, string>)[code]);
+    const hand = score(BROWSER_LAYOUT_IDS, get);
+    const first = decide(hand, mac);
+    if (typeof first === "string") return first;
+    const generated = generatedLayoutIds();
+    if (!generated.length) return first;
+    const all = [...hand, ...score(generated, get)].sort((a, b) => a[1] - b[1]);
+    const [best, next] = all;
+    if (best && best[1] === 0 && (!next || next[1] > 0) && !mac) return best[0];
+    // Nothing exact and alone: keep the hand-written answer (unsure), or say how close the generated ones come.
+    if (first) return first;
+    return decide(all, mac);
+}
+
 /** matchLayoutMap's layout, or null when it matches none or is unsure. */
 export function classifyLayoutMap(layoutMap: ReadonlyMap<string, string> | Record<string, string>, mac = false): string | null {
     const match = matchLayoutMap(layoutMap, mac);
     return typeof match === "string" ? match : null;
-}
-
-/** Whether the browser's map has exactly `id`'s unshifted characters on every key it reports. */
-function exactly(layoutMap: ReadonlyMap<string, string>, id: string): boolean {
-    return Object.entries(layoutCodeMap(id)).every(([code, want]) => {
-        const got = layoutMap.get(code);
-        return got === undefined || got.toLowerCase() === want.toLowerCase();
-    });
 }
 
 interface KeyboardWithMap { getLayoutMap?: () => Promise<ReadonlyMap<string, string>> }
@@ -215,14 +243,14 @@ interface KeyboardWithMap { getLayoutMap?: () => Promise<ReadonlyMap<string, str
 export async function detectBrowserLayout(): Promise<BrowserLayout | undefined> {
     const keyboard = (typeof navigator !== "undefined" ? (navigator as Navigator & { keyboard?: KeyboardWithMap }).keyboard : undefined);
     if (!keyboard?.getLayoutMap) return undefined;
-    try {
-        const map = await keyboard.getLayoutMap();
-        const first = matchLayoutMap(map);
-        // Not one of the hand-written layouts exactly: compare with every generated one too.
-        if (osLayoutsLoaded() || typeof first === "string" && exactly(map, first)) return first;
-        await loadOsLayouts();
-        return matchLayoutMap(map);
-    } catch { return undefined; }
+    let map: ReadonlyMap<string, string>;
+    try { map = await keyboard.getLayoutMap(); } catch { return undefined; }
+    const first = matchLayoutMap(map);
+    // A hand-written layout matched: that stands. Otherwise compare with the generated layouts too,
+    // loading them first; if they can't load, the hand-written answer is all there is.
+    if (typeof first === "string" || osLayoutsLoaded()) return first;
+    try { await loadOsLayouts(); } catch { return first; }
+    return matchLayoutMap(map);
 }
 
 // ---- What a connected Keybard Overlay reports, shared by the settings sync and the layout settings ----

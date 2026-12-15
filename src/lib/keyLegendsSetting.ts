@@ -50,10 +50,21 @@ export const KEY_LEGENDS_ITEMS = [
     ...[...LISTED_LAYOUTS.map((l) => ({ label: l.label, value: l.value })), ...OS_LAYOUT_ITEMS].sort(compareLayouts),
 ];
 
-/** The choices for a select showing `choice`: a stored placeholder layout stays shown so the select names it. */
-export function keyLegendsItems(choice: string): { label: string; value: string }[] {
-    if (KEY_LEGENDS_ITEMS.some((i) => i.value === choice) || !LAYOUTS[choice]) return KEY_LEGENDS_ITEMS;
-    return [...KEY_LEGENDS_ITEMS, { label: LAYOUTS[choice].label, value: choice }];
+/** The select value that opens the list of every other layout (Settings' "More layouts…"). */
+export const MORE_LAYOUTS = "__more__";
+
+/** Automatic, then the listed (hand-written) layouts: what the selects show before "More layouts…". */
+const SHORT_ITEMS = [{ label: "Automatic", value: AUTO_LAYOUT }, ...LISTED_LAYOUTS.map((l) => ({ label: l.label, value: l.value }))];
+
+/**
+ * The choices for a select showing `choice`: Automatic, the listed layouts, then `choice` itself when it is
+ * another layout (a generated one, or a stored placeholder), so the select names it, then "More layouts…",
+ * which opens the list of every generated layout.
+ */
+export function keyLegendsItems(choice: string, more = "More layouts…"): { label: string; value: string }[] {
+    const current = SHORT_ITEMS.some((i) => i.value === choice) || !(LAYOUTS[choice] || isOsLayoutId(choice))
+        ? [] : [{ label: layoutLabel(choice), value: choice }];
+    return [...SHORT_ITEMS, ...current, { label: more, value: MORE_LAYOUTS }];
 }
 
 /** Short names for the compact selects beside the key pickers (bottom bar), by layout id. */
@@ -63,14 +74,21 @@ const SHORT_LABELS: Record<string, string> = {
     zh_pinyin: "ZH-PY", zh_zhuyin: "ZH-ZY", fr_ca: "FR-CA", fr_mac: "FR-MAC", japanese: "JA", korean: "KO", pt: "PT",
     es_latam: "ES-LA", turkish: "TR", ukrainian: "UA",
 };
-export const shortLayoutLabel = (id: string) => SHORT_LABELS[id] ?? id.toUpperCase();
+export function shortLayoutLabel(id: string): string {
+    if (SHORT_LABELS[id]) return SHORT_LABELS[id];
+    if (id === MORE_LAYOUTS) return "MORE…";
+    // A generated layout: the first word of its name ("TURKISH").
+    if (isOsLayoutId(id)) return layoutLabel(id).split(/[\s(/]/)[0].toUpperCase().slice(0, 10);
+    return String(id).toUpperCase();
+}
 
 /**
- * The layout selects beside the key pickers: the same choices as Settings. Automatic names the layout it shows
- * ("Automatic: German"); compact selects show short names ("AUTO", "DE").
+ * The layout selects beside the key pickers: the same short list as Settings, with "More…" opening
+ * Settings' Key legends. Automatic names the layout it shows ("Automatic: German"); compact selects
+ * show short names ("AUTO", "DE").
  */
 export function keyLegendsOptions(choice: string, shownLayout: string, compact = false): { label: string; value: string }[] {
-    return keyLegendsItems(choice).map((item) => {
+    return keyLegendsItems(choice, "More…").map((item) => {
         if (compact) return { label: shortLayoutLabel(item.value), value: item.value };
         if (item.value === AUTO_LAYOUT) return { label: `Automatic: ${LAYOUTS[shownLayout] || isOsLayoutId(shownLayout) ? layoutLabel(shownLayout) : LAYOUTS.us.label}`, value: item.value };
         return item;

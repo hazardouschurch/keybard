@@ -107,6 +107,9 @@ export const PanelsProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     );
 };
 
+/** The panels, or undefined outside a PanelsProvider (isolated renders). */
+export const useOptionalPanels = (): PanelsContextType | undefined => useContext(PanelsContext);
+
 export const usePanels = (): PanelsContextType => {
     const context = useContext(PanelsContext);
     if (!context) {

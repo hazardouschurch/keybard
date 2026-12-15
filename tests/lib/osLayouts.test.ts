@@ -26,6 +26,7 @@ describe("generated OS layouts: the index (always loaded)", () => {
         const labels = OS_LAYOUT_ITEMS.map((i) => i.label);
         expect(new Set(labels).size).toBe(labels.length);
         for (const l of LISTED_LAYOUTS) expect(labels).not.toContain(l.label);
+        for (const l of labels) expect(l).not.toMatch(/\(Windows[^)]*\).*\(Linux\)/);
         expect(OS_LAYOUT_ITEMS.length).toBeGreaterThan(400);
     });
 
@@ -38,6 +39,13 @@ describe("generated OS layouts: the index (always loaded)", () => {
         expect(isOsLayoutId(layoutForOsId("se"))).toBe(true); // Linux Swedish: its AltGr level differs from Windows
         expect(layoutForOsId("de(nodeadkeys)")).toBeTruthy();
         expect(layoutForOsId("0000FFFF")).toBeNull();
+        // Japanese and Korean type what the keyboard layer driver types (US on this PC): not read, not mapped.
+        expect(layoutForOsId("00000411")).toBeNull();
+        expect(layoutForOsId("00000412")).toBeNull();
+        // A layout that types exactly what US types but is named otherwise keeps its own entry and name.
+        expect(layoutForOsId("00000481")).not.toBe("us");
+        expect(layoutLabel(layoutForOsId("00000481")!)).toMatch(/Maori/);
+        expect(layoutForOsId("00000404")).toBe("us"); // Chinese (Traditional) - US Keyboard
         expect(layoutForOsId(null)).toBeNull();
     });
 
@@ -116,6 +124,22 @@ describe("generated OS layouts: the rows", () => {
             }
         }
         expect(bad).toEqual([]);
+    });
+
+    it("the browser's map, after the generated rows load: real Windows maps with dead keys still pick the hand-written layout", () => {
+        const COMBINING: Record<string, string> = { "´": "\u0301", "`": "\u0300", "^": "\u0302", "~": "\u0303", "¨": "\u0308" }; // US-International's dead apostrophe has no combining twin: it comes back as itself
+        type Reading = { klid: string; default: string[]; dead: Record<string, string> };
+        for (const [id, os] of Object.entries(handReadings as Record<string, Reading>)) {
+            const exact = levelMap(os.default, os.default);
+            const want = id === "us_intl" ? "us" : id; // US-International's base characters are US's
+            expect(classifyLayoutMap(exact), `${id} exact`).toBe(want);
+            const combining = { ...exact, ...Object.fromEntries(Object.entries(os.dead).map(([code, ch]) => [code, COMBINING[ch] ?? ch])) };
+            expect(classifyLayoutMap(combining), `${id} dead keys as combining marks`).toBe(want);
+            // Two dead keys reported as something else leave US two keys off, as close to US as to UK: unsure, as before.
+            if (id === "us_intl") continue;
+            const other = { ...exact, ...Object.fromEntries(Object.keys(os.dead).map((code) => [code, "Dead"])) };
+            expect(classifyLayoutMap(other), `${id} dead keys reported as "Dead"`).toBe(want);
+        }
     });
 
     it("the browser's map: hand-written layouts still win, and generated ones are found", () => {
