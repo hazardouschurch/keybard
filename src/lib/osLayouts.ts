@@ -1,0 +1,76 @@
+import { useSyncExternalStore } from "react";
+import { LAYOUTS, LAYOUT_KEY_MAPS, positionalKeyMap } from "@/components/Keyboards/layouts";
+import index from "@/data/osLayoutIndex.json";
+
+/**
+ * The generated OS layouts: every keyboard layout Windows ships and every xkb layout and variant,
+ * read from the OS itself by scripts/layouts/generate.py, identical maps merged. The index (ids,
+ * labels, and which Windows KLID and xkb layout is which entry) is small and always here; the rows
+ * load on first use, so the main bundle stays small.
+ */
+type Index = { list: [string, string][]; windows: Record<string, string>; xkb: Record<string, string> };
+const INDEX = index as unknown as Index;
+
+/** Every generated layout, as Key legends choices (A to Z by label). */
+export const OS_LAYOUT_ITEMS = INDEX.list.map(([value, label]) => ({ label, value }));
+const LABELS = new Map(INDEX.list.map(([value, label]) => [value, label]));
+
+/** A generated layout's id (not the hand-written ones in layouts.ts). */
+export const isOsLayoutId = (id: unknown): id is string => typeof id === "string" && LABELS.has(id);
+
+/** Any layout's label: a hand-written one, or a generated one whether or not its rows are loaded. */
+export const layoutLabel = (id: string): string => LAYOUTS[id]?.label ?? LABELS.get(id) ?? id;
+
+/** Whether Keybard has legends for `id`: a hand-written layout or a generated one. */
+export const isKnownLayout = (id: unknown): id is string => typeof id === "string" && (!!LAYOUTS[id] || LABELS.has(id));
+
+/**
+ * The layout for an OS layout id: a Windows keyboard layout ID (KLID, such as 0000041D) or an
+ * xkb layout (se, or se(nodeadkeys)). Null when no layout matches it.
+ */
+export function layoutForOsId(osId: string | null | undefined): string | null {
+    if (!osId) return null;
+    return INDEX.windows[osId.toUpperCase()] ?? INDEX.xkb[osId] ?? null;
+}
+
+const FROW = "{escape} {f1} {f2} {f3} {f4} {f5} {f6} {f7} {f8} {f9} {f10} {f11} {f12}";
+const MODS = "{controlleft} {altleft} {metaleft} {space} {metaright} {altright} {controlright}";
+const wrap = (r: string[]) => [FROW, `${r[0]} {backspace}`, `{tab} ${r[1]}`, `{capslock} ${r[2]} {enter}`, `{shiftleft} ${r[3]} {shiftright}`, MODS];
+const wrapAltGr = (r: string[]) => ["", `${r[0]} {none}`, `{none} ${r[1]}`, `{none} ${r[2]} {none}`, `{none} ${r[3]} {none}`, ""];
+
+type Rows = [label: string, base: string[], shift: string[], altgr: string[] | null];
+
+let loaded = false;
+let loading: Promise<void> | null = null;
+const listeners = new Set<() => void>();
+
+/** Adds the generated layouts' rows to LAYOUTS (and their key maps). */
+export function registerOsLayouts(data: Record<string, Rows>) {
+    for (const [id, [label, base, shift, altgr]] of Object.entries(data)) {
+        if (LAYOUTS[id]) continue;
+        LAYOUTS[id] = { label, value: id, default: wrap(base), shift: wrap(shift), ...(altgr ? { altgr: wrapAltGr(altgr) } : {}) };
+        LAYOUT_KEY_MAPS[id] = positionalKeyMap(LAYOUTS[id]);
+    }
+    loaded = true;
+    listeners.forEach((fn) => fn());
+}
+
+/** Loads the generated layouts' rows once; later calls get the same promise. */
+export function loadOsLayouts(): Promise<void> {
+    if (loaded) return Promise.resolve();
+    loading ??= import("@/data/osLayouts.json").then((m) => registerOsLayouts((m.default ?? m) as unknown as Record<string, Rows>));
+    return loading;
+}
+
+export const osLayoutsLoaded = () => loaded;
+
+const subscribe = (fn: () => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
+/** True once the generated layouts' rows are in LAYOUTS; re-renders when they arrive. */
+export function useOsLayoutsLoaded(): boolean {
+    return useSyncExternalStore(subscribe, osLayoutsLoaded, osLayoutsLoaded);
+}
+
+/** The layout to draw for `id` right now: a generated layout whose rows haven't loaded yet draws US meanwhile. */
+export function drawableLayout(id: string): string {
+    return LAYOUTS[id] ? id : "us";
+}

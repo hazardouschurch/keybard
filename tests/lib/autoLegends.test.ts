@@ -18,9 +18,9 @@ describe("Key legends: Automatic resolves to a layout", () => {
     });
 
     it("a layout Keybard has no legends for shows US and names it", () => {
-        const s = resolveKeyLegends("auto", { available: true, layoutId: null, name: "Japanese", id: "00000411" });
+        const s = resolveKeyLegends("auto", { available: true, layoutId: null, name: "Made-up layout", id: "0000FFFF" });
         expect(s).toMatchObject({ layoutId: "us", source: "overlay" });
-        expect(s.text).toBe("Keybard has no key legends for Japanese yet, so keys show English (US).");
+        expect(s.text).toBe("Keybard has no key legends for Made-up layout yet, so keys show English (US).");
         expect(resolveKeyLegends("auto", { available: true, layoutId: null }).text).toMatch(/your computer's keyboard layout yet/);
         // Arabic has a map but its Shift row isn't verified: Automatic never picks it.
         expect(resolveKeyLegends("auto", { available: true, layoutId: "arabic" }).layoutId).toBe("us");

@@ -66,6 +66,12 @@ export type DefinitionLookup = (name: string) => SettingDefinition | undefined;
 
 export const rowKey = (row: SettingsRow) => ("block" in row ? `block:${row.block}` : row.setting);
 
+/**
+ * A select's choices as search text. A long list (Key legends offers every OS layout) gives only each
+ * choice's first word, the language ("Swedish"), so a word deep in one layout's name ("Updated") doesn't find it.
+ */
+const itemWords = (items: { label: string }[]) => (items.length > 40 ? items.map((i) => i.label.split(/[\s(/]/)[0]) : items.map((i) => i.label));
+
 /** All the text a row can be found by, lowercased. */
 export function rowHaystack(row: SettingsRow, lookup: DefinitionLookup): string {
     if ("block" in row) return normalize([row.block, ...BLOCK_SYNONYMS[row.block]].join(" | "));
@@ -74,7 +80,7 @@ export function rowHaystack(row: SettingsRow, lookup: DefinitionLookup): string 
         row.label ?? def?.label ?? "",
         row.description ?? def?.description ?? "",
         def?.label ?? "",
-        ...(def?.items?.map((i) => i.label) ?? []),
+        ...itemWords(def?.items ?? []),
         ...(ROW_SYNONYMS[row.setting] ?? []),
     ].join(" | "));
 }

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
-import { LAYOUTS } from "@/components/Keyboards/layouts";
+import { LAYOUTS, isStructuralToken, tokenText } from "@/components/Keyboards/layouts";
 import { isMacOS } from "@/lib/platform";
+import { isKnownLayout, isOsLayoutId, layoutForOsId, layoutLabel, loadOsLayouts, osLayoutsLoaded, OS_LAYOUT_ITEMS } from "@/lib/osLayouts";
 
 /**
  * Key legends: Automatic. The legends follow the keyboard layout the computer is using right now.
@@ -20,7 +21,13 @@ export const AUTO_LAYOUT = "auto";
  */
 export const AUTO_LAYOUT_IDS = ["us", "us_intl", "uk", "german", "french", "spanish", "italian", "br", "danish", "swedish", "norwegian", "swiss", "russian"] as const;
 const AUTO_SET = new Set<string>(AUTO_LAYOUT_IDS);
-export const isAutoLayoutId = (id: unknown): id is string => typeof id === "string" && AUTO_SET.has(id);
+/** Automatic may pick a checked hand-written layout or any generated one (read from the OS itself, osLayouts.ts). */
+export const isAutoLayoutId = (id: unknown): id is string => typeof id === "string" && (AUTO_SET.has(id) || isOsLayoutId(id));
+
+/** The layout an Overlay reading names: its layoutId, else Keybard's own match for its OS layout id (KLID or xkb). */
+function overlayLayoutId(overlay: OsLayout): string | null {
+    return isAutoLayoutId(overlay.layoutId) ? overlay.layoutId : layoutForOsId(overlay.id);
+}
 
 /** What Keybard Overlay reports about the computer's layout (its snapshot's osLayout). */
 export interface OsLayout {
@@ -43,7 +50,7 @@ export interface KeyLegendsStatus {
     text: string;
 }
 
-const label = (id: string) => LAYOUTS[id]?.label ?? id;
+const label = layoutLabel;
 
 /**
  * What the browser's keyboard map says: a layout id, null for no layout Keybard has, or `unsure` when it
@@ -59,15 +66,16 @@ export type BrowserLayout = string | null | { unsure: string[] };
  */
 export function resolveKeyLegends(choice: string, overlay?: OsLayout | null, browser?: BrowserLayout): KeyLegendsStatus {
     if (choice !== AUTO_LAYOUT) {
-        const layoutId = LAYOUTS[choice] ? choice : "us";
+        const layoutId = isKnownLayout(choice) ? choice : "us";
         const text = overlay && !overlay.available
             ? "Automatic doesn't work on this computer because it doesn't tell apps its keyboard layout."
             : "";
         return { layoutId, source: "chosen", text };
     }
     if (overlay?.available) {
-        if (isAutoLayoutId(overlay.layoutId)) {
-            return { layoutId: overlay.layoutId, source: "overlay", text: `Your computer is using ${label(overlay.layoutId)}, so keys show ${label(overlay.layoutId)}.` };
+        const found = overlayLayoutId(overlay);
+        if (found) {
+            return { layoutId: found, source: "overlay", text: `Your computer is using ${label(found)}, so keys show ${label(found)}.` };
         }
         const name = overlay.name?.trim();
         return {
@@ -81,7 +89,8 @@ export function resolveKeyLegends(choice: string, overlay?: OsLayout | null, bro
         return { layoutId: browser, source: "browser", text: `Your computer is using ${label(browser)}, so keys show ${label(browser)}.` };
     }
     if (browser && typeof browser === "object") {
-        const names = browser.unsure.map(label);
+        // Many layouts can come close: name three at most.
+        const names = browser.unsure.slice(0, 3).map(label);
         const which = names.length > 1 ? `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}` : names[0];
         return {
             layoutId: "us", source: "browser",
@@ -101,8 +110,8 @@ export function resolveKeyLegends(choice: string, overlay?: OsLayout | null, bro
 
 /** The layout Keybard Overlay's own page draws for its configured layoutId. */
 export function overlayLayoutFor(configLayout: string | undefined, osLayout?: OsLayout | null): string {
-    if (configLayout !== AUTO_LAYOUT) return configLayout && LAYOUTS[configLayout] ? configLayout : "us";
-    return osLayout?.available && isAutoLayoutId(osLayout.layoutId) ? osLayout.layoutId : "us";
+    if (configLayout !== AUTO_LAYOUT) return configLayout && isKnownLayout(configLayout) ? configLayout : "us";
+    return (osLayout?.available && overlayLayoutId(osLayout)) || "us";
 }
 
 // ---- The browser's keyboard map ----
@@ -114,14 +123,14 @@ const ROW4 = ["KeyZ", "KeyX", "KeyC", "KeyV", "KeyB", "KeyN", "KeyM", "Comma", "
 
 const printable = (row: string | undefined, skipFirst: boolean) => {
     const tokens = (row ?? "").split(" ");
-    return (skipFirst ? tokens.slice(1) : tokens).filter((t) => t && (t === "{cedilla}" || !/^\{.+\}$/.test(t)));
+    return (skipFirst ? tokens.slice(1) : tokens).filter((t) => t && !isStructuralToken(t));
 };
 
 /** A layout's unshifted character per KeyboardEvent.code, from its LAYOUTS rows (the rows' key counts place the ISO keys). */
 export function layoutCodeMap(layoutId: string): Record<string, string> {
     const rows = LAYOUTS[layoutId]?.default ?? [];
     const map: Record<string, string> = {};
-    const put = (codes: string[], tokens: string[]) => codes.forEach((code, i) => { if (tokens[i] !== undefined) map[code] = tokens[i] === "{cedilla}" ? "ç" : tokens[i]; });
+    const put = (codes: string[], tokens: string[]) => codes.forEach((code, i) => { if (tokens[i] !== undefined) map[code] = tokens[i] === "{cedilla}" ? "ç" : tokenText(tokens[i]); });
     put(ROW1, printable(rows[1], false));
     const r2 = printable(rows[2], true); put(r2.length === 13 ? [...ROW2, "Backslash"] : ROW2, r2);
     const r3 = printable(rows[3], true); put(r3.length === 12 ? [...ROW3, "Backslash"] : ROW3, r3);
@@ -134,6 +143,31 @@ export function layoutCodeMap(layoutId: string): Record<string, string> {
 const BROWSER_LAYOUT_IDS = AUTO_LAYOUT_IDS.filter((id) => id !== "us_intl");
 
 /**
+ * The layouts the browser's map is compared with: the hand-written ones, then, once their rows are
+ * loaded, the generated ones whose unshifted characters differ from every layout before them (the browser
+ * sees only unshifted characters, so layouts that differ only at Shift or AltGr read as the first of them).
+ */
+let browserCandidates: { loaded: boolean; ids: string[] } | null = null;
+function browserLayoutIds(): string[] {
+    const loaded = osLayoutsLoaded();
+    if (browserCandidates?.loaded === loaded) return browserCandidates.ids;
+    const ids: string[] = [...BROWSER_LAYOUT_IDS];
+    if (loaded) {
+        const seen = new Set(ids.map((id) => JSON.stringify(layoutCodeMap(id))));
+        // Windows layouts before Linux ones: of two that read the same, the Windows one is named.
+        const windowsFirst = [...OS_LAYOUT_ITEMS].sort((a, b) => Number(a.value.startsWith("xkb-")) - Number(b.value.startsWith("xkb-")));
+        for (const { value } of windowsFirst) {
+            const sig = JSON.stringify(layoutCodeMap(value));
+            if (!LAYOUTS[value] || seen.has(sig)) continue;
+            seen.add(sig);
+            ids.push(value);
+        }
+    }
+    browserCandidates = { loaded, ids };
+    return ids;
+}
+
+/**
  * The Automatic layout whose unshifted characters match the browser's keyboard map, or null when none does.
  * Each candidate is compared on its own keys; the best may be one or two keys off (a dead key the browser
  * reports differently). It is `unsure` when it is off at all and another layout is within two keys of it,
@@ -142,7 +176,7 @@ const BROWSER_LAYOUT_IDS = AUTO_LAYOUT_IDS.filter((id) => id !== "us_intl");
 export function matchLayoutMap(layoutMap: ReadonlyMap<string, string> | Record<string, string>, mac = isMacOS()): BrowserLayout {
     const get = (code: string) => (layoutMap instanceof Map ? layoutMap.get(code) : (layoutMap as Record<string, string>)[code]);
     const scores: [string, number][] = [];
-    for (const id of BROWSER_LAYOUT_IDS) {
+    for (const id of browserLayoutIds()) {
         let misses = 0, compared = 0;
         for (const [code, want] of Object.entries(layoutCodeMap(id))) {
             const got = get(code);
@@ -167,13 +201,28 @@ export function classifyLayoutMap(layoutMap: ReadonlyMap<string, string> | Recor
     return typeof match === "string" ? match : null;
 }
 
+/** Whether the browser's map has exactly `id`'s unshifted characters on every key it reports. */
+function exactly(layoutMap: ReadonlyMap<string, string>, id: string): boolean {
+    return Object.entries(layoutCodeMap(id)).every(([code, want]) => {
+        const got = layoutMap.get(code);
+        return got === undefined || got.toLowerCase() === want.toLowerCase();
+    });
+}
+
 interface KeyboardWithMap { getLayoutMap?: () => Promise<ReadonlyMap<string, string>> }
 
 /** The browser's keyboard map, matched to a layout; undefined when the browser can't say (not Chromium, an iframe). */
 export async function detectBrowserLayout(): Promise<BrowserLayout | undefined> {
     const keyboard = (typeof navigator !== "undefined" ? (navigator as Navigator & { keyboard?: KeyboardWithMap }).keyboard : undefined);
     if (!keyboard?.getLayoutMap) return undefined;
-    try { return matchLayoutMap(await keyboard.getLayoutMap()); } catch { return undefined; }
+    try {
+        const map = await keyboard.getLayoutMap();
+        const first = matchLayoutMap(map);
+        // Not one of the hand-written layouts exactly: compare with every generated one too.
+        if (osLayoutsLoaded() || typeof first === "string" && exactly(map, first)) return first;
+        await loadOsLayouts();
+        return matchLayoutMap(map);
+    } catch { return undefined; }
 }
 
 // ---- What a connected Keybard Overlay reports, shared by the settings sync and the layout settings ----

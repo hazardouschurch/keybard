@@ -1,5 +1,6 @@
 import { LAYOUTS } from "@/components/Keyboards/layouts";
 import { AUTO_LAYOUT } from "@/lib/autoLegends";
+import { isOsLayoutId, layoutLabel, OS_LAYOUT_ITEMS } from "@/lib/osLayouts";
 
 /**
  * Settings > Key legends: "auto" (Automatic, the default: follow the computer's layout) or the id of a
@@ -21,7 +22,7 @@ const LEGACY_VALUES: Record<string, string> = {
 export function resolveKeyLegendsLayout(stored: unknown): string {
     if (stored === undefined || stored === null || stored === AUTO_LAYOUT) return AUTO_LAYOUT;
     if (typeof stored !== "string") return "us";
-    if (LAYOUTS[stored]) return stored;
+    if (LAYOUTS[stored] || isOsLayoutId(stored)) return stored;
     return LEGACY_VALUES[stored] ?? "us";
 }
 
@@ -38,10 +39,16 @@ export function compareLayouts(a: { label: string; value: string }, b: { label: 
 }
 
 /** The layouts offered for Key legends: those with their own key map, in Key legends order. */
-export const LISTED_LAYOUTS = Object.values(LAYOUTS).filter((l) => !PLACEHOLDER_LAYOUTS.has(l.value)).sort(compareLayouts);
+export const LISTED_LAYOUTS = Object.values(LAYOUTS).filter((l) => !PLACEHOLDER_LAYOUTS.has(l.value) && !isOsLayoutId(l.value)).sort(compareLayouts);
 
-/** Settings' Key legends choices: Automatic, then every listed layout (English (US), English (UK), the rest A to Z). */
-export const KEY_LEGENDS_ITEMS = [{ label: "Automatic", value: AUTO_LAYOUT }, ...LISTED_LAYOUTS.map((l) => ({ label: l.label, value: l.value }))];
+/**
+ * Settings' Key legends choices: Automatic, then every listed layout and every generated OS layout
+ * (osLayouts.ts), English (US), English (UK), the rest A to Z.
+ */
+export const KEY_LEGENDS_ITEMS = [
+    { label: "Automatic", value: AUTO_LAYOUT },
+    ...[...LISTED_LAYOUTS.map((l) => ({ label: l.label, value: l.value })), ...OS_LAYOUT_ITEMS].sort(compareLayouts),
+];
 
 /** The choices for a select showing `choice`: a stored placeholder layout stays shown so the select names it. */
 export function keyLegendsItems(choice: string): { label: string; value: string }[] {
@@ -65,7 +72,7 @@ export const shortLayoutLabel = (id: string) => SHORT_LABELS[id] ?? id.toUpperCa
 export function keyLegendsOptions(choice: string, shownLayout: string, compact = false): { label: string; value: string }[] {
     return keyLegendsItems(choice).map((item) => {
         if (compact) return { label: shortLayoutLabel(item.value), value: item.value };
-        if (item.value === AUTO_LAYOUT) return { label: `Automatic: ${LAYOUTS[shownLayout]?.label ?? LAYOUTS.us.label}`, value: item.value };
+        if (item.value === AUTO_LAYOUT) return { label: `Automatic: ${LAYOUTS[shownLayout] || isOsLayoutId(shownLayout) ? layoutLabel(shownLayout) : LAYOUTS.us.label}`, value: item.value };
         return item;
     });
 }

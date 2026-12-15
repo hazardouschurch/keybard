@@ -8,7 +8,7 @@ import { Key } from "@/components/Key";
 import { getKeyContents } from "@/utils/keys";
 import { hoverBackgroundClasses, hoverBorderClasses, hoverHeaderClasses } from "@/utils/colors";
 import { KeyContent } from "@/types/keyboard.types";
-import { LAYOUTS, KEY_DISPLAY_OVERRIDES, US_SHIFT_ALIASES, keycodeForToken } from "@/components/Keyboards/layouts";
+import { LAYOUTS, US_SHIFT_ALIASES, keycodeForToken, tokenText, isStructuralToken } from "@/components/Keyboards/layouts";
 import { useLayoutSettings } from "@/contexts/LayoutSettingsContext";
 import { applyModifiers, Modifier, ModifierSide, PLAIN_MODIFIER_KEYCODES, pickerBinding } from "@/utils/modifierUtils";
 import { QWERTY_KEY_PX, TRAY_MIN_KEY_PX } from "@/lib/pickerShape";
@@ -137,10 +137,10 @@ const QwertyKeyboard: FunctionComponent<IProps> = ({ onKeyPress: onKeyPressCallb
                     const positionKeycode = resolveToken(defaultKey);
                     // The click hands over the position's keycode (structural {tokens} keep their name):
                     // with Shift it binds LSFT(that keycode), which the OS turns into the shown character.
-                    const outputKey = defaultKey.startsWith("{") ? defaultKey : positionKeycode;
+                    const outputKey = isStructuralToken(defaultKey) ? defaultKey : positionKeycode;
                     // With the picker's own Shift on, a key that shows its shifted symbol binds it
                     // (Shift plus the key), so what the key shows is what it binds.
-                    const bindShifted = pickerShift && !altGr && shiftKey !== defaultKey && !defaultKey.startsWith("{") ? pickerShift : false;
+                    const bindShifted = pickerShift && !altGr && shiftKey !== defaultKey && !isStructuralToken(defaultKey) ? pickerShift : false;
 
                     // To get correct QMK keycode for display/icon lookup, we resolve the visual key
                     // key is "ç" or "a" or "{shift}"
@@ -194,7 +194,7 @@ const QwertyKeyboard: FunctionComponent<IProps> = ({ onKeyPress: onKeyPressCallb
                     const dimmed = (altGr && !typesAltGr && defaultKey !== "{altright}") || (isShiftActive && shiftTypesNothing);
                     if (dimmed && keycode.startsWith("RALT(")) keycode = keycode.slice(5, -1);
 
-                    const displayLabel = KEY_DISPLAY_OVERRIDES[visualKey] || visualKey.replace("{", "").replace("}", "");
+                    const displayLabel = tokenText(visualKey);
                     const width = getKeyWidth(defaultKey); // Use default key for width lookup to be consistent
                     const keyContents = keyboard ? getKeyContents(keyboard, keycode) : undefined;
 
