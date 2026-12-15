@@ -18,7 +18,7 @@ export const AUTO_LAYOUT = "auto";
  * has one). Arabic's Shift row is not right yet, and the placeholders that borrow another layout's
  * rows were not checked.
  */
-export const AUTO_LAYOUT_IDS = ["us", "us_intl", "uk", "german", "french", "spanish", "italian", "br", "danish", "swiss", "russian"] as const;
+export const AUTO_LAYOUT_IDS = ["us", "us_intl", "uk", "german", "french", "spanish", "italian", "br", "danish", "swedish", "norwegian", "swiss", "russian"] as const;
 const AUTO_SET = new Set<string>(AUTO_LAYOUT_IDS);
 export const isAutoLayoutId = (id: unknown): id is string => typeof id === "string" && AUTO_SET.has(id);
 

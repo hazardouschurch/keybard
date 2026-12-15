@@ -51,7 +51,7 @@ describe("Key legends setting", () => {
     it("offers Automatic first, then only layouts with their own key map", () => {
         expect(KEY_LEGENDS_ITEMS[0]).toEqual({ label: "Automatic", value: "auto" });
         const offered = KEY_LEGENDS_ITEMS.slice(1).map((i) => i.value);
-        expect(offered).toEqual(Object.values(LAYOUTS).map((l) => l.value).filter((v) => !PLACEHOLDER_LAYOUTS.has(v)));
+        expect([...offered].sort()).toEqual(Object.values(LAYOUTS).map((l) => l.value).filter((v) => !PLACEHOLDER_LAYOUTS.has(v)).sort());
         for (const placeholder of ["japanese", "korean", "pt", "fr_mac"]) expect(offered).not.toContain(placeholder);
         // A placeholder someone chose before stays shown, so the select still names it.
         expect(keyLegendsItems("japanese").at(-1)).toEqual({ label: "Japanese", value: "japanese" });

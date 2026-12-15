@@ -9,7 +9,8 @@ export interface LayoutDefinition {
      * `shift` uses "{none}" the same way, where Shift types nothing (French Shift+²).
      * Dead keys (AltGr+4 "~" on Spanish, AltGr+e "~" and AltGr+è "`" on French) are left out:
      * they type nothing until the next key. Source: the Windows layout tables (KBDGR.DLL
-     * and its siblings), read with ToUnicodeEx at Ctrl+Alt on this machine, row by row.
+     * and its siblings; KBDSW.DLL, KBDFI.DLL and KBDNO.DLL for the Nordic ones), read with
+     * ToUnicodeEx at Ctrl+Alt on this machine, row by row (scripts/layouts/winlayout.py).
      */
     altgr?: string[];
 }
@@ -253,11 +254,12 @@ export const LAYOUTS: Record<string, LayoutDefinition> = {
         ]
     },
     swedish: {
-        label: "Swedish",
+        // Windows Swedish (0000041D) and Finnish (0000040B) are the same layout, so one entry serves both.
+        label: "Swedish / Finnish",
         value: "swedish",
         default: [
             "{escape} {f1} {f2} {f3} {f4} {f5} {f6} {f7} {f8} {f9} {f10} {f11} {f12}",
-            "½ 1 2 3 4 5 6 7 8 9 0 + ´ {backspace}",
+            "§ 1 2 3 4 5 6 7 8 9 0 + ´ {backspace}",
             "{tab} q w e r t y u i o p å ¨",
             "{capslock} a s d f g h j k l ö ä ' {enter}",
             "{shiftleft} < z x c v b n m , . - {shiftright}",
@@ -265,7 +267,7 @@ export const LAYOUTS: Record<string, LayoutDefinition> = {
         ],
         shift: [
             "{escape} {f1} {f2} {f3} {f4} {f5} {f6} {f7} {f8} {f9} {f10} {f11} {f12}",
-            "§ ! \" # ¤ % & / ( ) = ? ` {backspace}",
+            "½ ! \" # ¤ % & / ( ) = ? ` {backspace}",
             "{tab} Q W E R T Y U I O P Å ^",
             "{capslock} A S D F G H J K L Ö Ä * {enter}",
             "{shiftleft} > Z X C V B N M ; : _ {shiftright}",
@@ -274,11 +276,39 @@ export const LAYOUTS: Record<string, LayoutDefinition> = {
         altgr: [
             "",
             "{none} {none} @ £ $ € {none} { [ ] } \\ {none} {none}",
-            "{none} {none} {none} € {none} {none} {none} {none} {none} {none} {none} {none} ~",
+            "{none} {none} {none} € {none} {none} {none} {none} {none} {none} {none} {none} {none}",
             "{none} {none} {none} {none} {none} {none} {none} {none} {none} {none} {none} {none} {none} {none}",
             "{none} | {none} {none} {none} {none} {none} {none} µ {none} {none} {none} {none}",
             "",
-        ]
+        ],
+    },
+    norwegian: {
+        label: "Norwegian",
+        value: "norwegian",
+        default: [
+            "{escape} {f1} {f2} {f3} {f4} {f5} {f6} {f7} {f8} {f9} {f10} {f11} {f12}",
+            "| 1 2 3 4 5 6 7 8 9 0 + \\ {backspace}",
+            "{tab} q w e r t y u i o p å ¨",
+            "{capslock} a s d f g h j k l ø æ ' {enter}",
+            "{shiftleft} < z x c v b n m , . - {shiftright}",
+            "{controlleft} {altleft} {metaleft} {space} {metaright} {altright} {controlright}",
+        ],
+        shift: [
+            "{escape} {f1} {f2} {f3} {f4} {f5} {f6} {f7} {f8} {f9} {f10} {f11} {f12}",
+            "§ ! \" # ¤ % & / ( ) = ? ` {backspace}",
+            "{tab} Q W E R T Y U I O P Å ^",
+            "{capslock} A S D F G H J K L Ø Æ * {enter}",
+            "{shiftleft} > Z X C V B N M ; : _ {shiftright}",
+            "{controlleft} {altleft} {metaleft} {space} {metaright} {altright} {controlright}",
+        ],
+        altgr: [
+            "",
+            "{none} {none} @ £ $ € {none} { [ ] } {none} {none} {none}",
+            "{none} {none} {none} € {none} {none} {none} {none} {none} {none} {none} {none} {none}",
+            "{none} {none} {none} {none} {none} {none} {none} {none} {none} {none} {none} {none} {none} {none}",
+            "{none} {none} {none} {none} {none} {none} {none} {none} µ {none} {none} {none} {none}",
+            "",
+        ],
     },
     swiss: {
         label: "Swiss",
@@ -681,3 +711,45 @@ LAYOUT_KEY_MAPS.fr_mac = LAYOUT_KEY_MAPS.french;
 LAYOUT_KEY_MAPS.es_latam = LAYOUT_KEY_MAPS.spanish;
 LAYOUT_KEY_MAPS.ukrainian = LAYOUT_KEY_MAPS.russian;
 LAYOUT_KEY_MAPS.pt = LAYOUT_KEY_MAPS.br;
+
+const POSITION_ROWS = [
+    ["KC_GRAVE", "KC_1", "KC_2", "KC_3", "KC_4", "KC_5", "KC_6", "KC_7", "KC_8", "KC_9", "KC_0", "KC_MINUS", "KC_EQUAL"],
+    ["KC_Q", "KC_W", "KC_E", "KC_R", "KC_T", "KC_Y", "KC_U", "KC_I", "KC_O", "KC_P", "KC_LBRACKET", "KC_RBRACKET"],
+    ["KC_A", "KC_S", "KC_D", "KC_F", "KC_G", "KC_H", "KC_J", "KC_K", "KC_L", "KC_SCOLON", "KC_QUOTE"],
+    ["KC_Z", "KC_X", "KC_C", "KC_V", "KC_B", "KC_N", "KC_M", "KC_COMMA", "KC_DOT", "KC_SLASH"],
+];
+
+/**
+ * A layout's key map read from where its tokens sit: each unshifted token, then each Shift token not
+ * already taken, names the keycode of its position. The rows' key counts place the extra keys: a 13th
+ * top-row key is KC_BSLASH, a 12th home-row key KC_NONUS_HASH, an 11th bottom-row key (first) KC_NONUS_BSLASH
+ * and a 12th (last) KC_RO.
+ */
+export function positionalKeyMap(layout: LayoutDefinition): Record<string, string> {
+    const map: Record<string, string> = {};
+    const isKey = (t: string | undefined) => !!t && (t === "{cedilla}" || !/^\{.+\}$/.test(t));
+    const codesFor = (r: number, n: number) => {
+        const base = POSITION_ROWS[r - 1];
+        if (r === 2 && n === 13) return [...base, "KC_BSLASH"];
+        if (r === 3 && n === 12) return [...base, "KC_NONUS_HASH"];
+        if (r === 4 && n >= 11) return ["KC_NONUS_BSLASH", ...base, ...(n === 12 ? ["KC_RO"] : [])];
+        return base;
+    };
+    // Unshifted tokens first, then Shift's (the Shift token at the same place, where Shift types something).
+    for (const level of [layout.default, layout.shift]) {
+        for (let r = 1; r <= 4; r++) {
+            const defaults = (layout.default[r] ?? "").split(" ");
+            const tokens = (level[r] ?? "").split(" ");
+            const places = defaults.map((t, j) => (isKey(t) ? j : -1)).filter((j) => j >= 0);
+            const codes = codesFor(r, places.length);
+            places.forEach((j, i) => {
+                const t = tokens[j];
+                if (codes[i] && isKey(t) && !(t in map)) map[t] = codes[i];
+            });
+        }
+    }
+    return map;
+}
+
+LAYOUT_KEY_MAPS.swedish = positionalKeyMap(LAYOUTS.swedish);
+LAYOUT_KEY_MAPS.norwegian = positionalKeyMap(LAYOUTS.norwegian);

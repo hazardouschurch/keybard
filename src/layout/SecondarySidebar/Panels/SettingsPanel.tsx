@@ -198,12 +198,16 @@ const SettingsPanel = () => {
         const label = row.label ?? definition.label;
         if (row.setting === INTERNATIONAL_SETTING) {
             // Key legends: Automatic says what it found; a chosen layout says when Automatic can't work here.
+            // The row's own line (legends only; typing follows the computer) always shows.
+            const status = keyLegendsStatus?.text;
+            const own = row.description ?? definition.description;
             return (
                 <SettingRow
                     key={row.setting}
                     definition={{ ...definition, items: keyLegendsItems(keyLegendsChoice) }}
                     label={label}
-                    description={keyLegendsStatus?.text || (row.description ?? definition.description)}
+                    description={status || own}
+                    note={status ? own : undefined}
                     value={keyLegendsChoice}
                     onChange={(value) => setInternationalLayout(String(value))}
                     onAction={runAction}

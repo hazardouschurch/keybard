@@ -28,10 +28,19 @@ export function resolveKeyLegendsLayout(stored: unknown): string {
 /** Layouts that only borrow another layout's rows. They are not offered, but a stored one still works. */
 export const PLACEHOLDER_LAYOUTS = new Set(["zh_pinyin", "zh_zhuyin", "fr_ca", "fr_mac", "japanese", "korean", "pt", "es_latam", "turkish", "ukrainian"]);
 
-/** The layouts offered for Key legends: those with their own key map. */
-export const LISTED_LAYOUTS = Object.values(LAYOUTS).filter((l) => !PLACEHOLDER_LAYOUTS.has(l.value));
+/** The layouts listed first, in this order; the rest follow alphabetically by label. */
+const FIRST_LAYOUTS = ["us", "uk"];
 
-/** Settings' Key legends choices: Automatic, then every listed layout. */
+/** Key legends order: English (US), English (UK), then every other layout alphabetically by label. */
+export function compareLayouts(a: { label: string; value: string }, b: { label: string; value: string }): number {
+    const rank = (id: string) => (FIRST_LAYOUTS.includes(id) ? FIRST_LAYOUTS.indexOf(id) : FIRST_LAYOUTS.length);
+    return rank(a.value) - rank(b.value) || a.label.localeCompare(b.label, "en");
+}
+
+/** The layouts offered for Key legends: those with their own key map, in Key legends order. */
+export const LISTED_LAYOUTS = Object.values(LAYOUTS).filter((l) => !PLACEHOLDER_LAYOUTS.has(l.value)).sort(compareLayouts);
+
+/** Settings' Key legends choices: Automatic, then every listed layout (English (US), English (UK), the rest A to Z). */
 export const KEY_LEGENDS_ITEMS = [{ label: "Automatic", value: AUTO_LAYOUT }, ...LISTED_LAYOUTS.map((l) => ({ label: l.label, value: l.value }))];
 
 /** The choices for a select showing `choice`: a stored placeholder layout stays shown so the select names it. */

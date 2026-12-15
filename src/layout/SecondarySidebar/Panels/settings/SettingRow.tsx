@@ -13,6 +13,8 @@ interface Props {
     definition: SettingDefinition;
     label: string;
     description?: string;
+    /** A second help line under the description, in the same style. */
+    note?: string;
     value: string | number | boolean;
     onChange: (value: string | number | boolean) => void;
     onAction: (action: string) => void;
@@ -22,16 +24,17 @@ interface Props {
 
 const plain = (text: string): ReactNode => text;
 
-export function RowText({ label, description, id, highlight = plain }: { label: string; description?: string; id?: string; highlight?: (text: string) => ReactNode }) {
+export function RowText({ label, description, note, id, highlight = plain }: { label: string; description?: string; note?: string; id?: string; highlight?: (text: string) => ReactNode }) {
     return (
         <div className="flex flex-col gap-0.5 min-w-0">
             <span id={id} className="text-sm text-kb-ink">{highlight(label)}</span>
             {description && <span className="text-xs text-muted-foreground">{highlight(description)}</span>}
+            {note && <span className="text-xs text-muted-foreground">{highlight(note)}</span>}
         </div>
     );
 }
 
-const SettingRow: React.FC<Props> = ({ definition, label, description, value, onChange, onAction, highlight }) => {
+const SettingRow: React.FC<Props> = ({ definition, label, description, note, value, onChange, onAction, highlight }) => {
     if (definition.type === "action") {
         return (
             <button
@@ -49,7 +52,7 @@ const SettingRow: React.FC<Props> = ({ definition, label, description, value, on
 
     return (
         <div className={cn(ROW_GRID, "px-3 py-2.5")}>
-            <RowText label={label} description={description} highlight={highlight} />
+            <RowText label={label} description={description} note={note} highlight={highlight} />
             <div className="flex justify-end min-w-0">
                 {definition.type === "boolean" && (
                     <OnOffToggle label={label} description={description} value={value === true} onToggle={(v) => onChange(v)} />

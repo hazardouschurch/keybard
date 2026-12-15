@@ -5,7 +5,7 @@ import { altgrLegendsFromSearch, keyLegendsFromSearch, pickerAltGrFromSearch } f
 import { ALTGR_MODIFIERS, ALTGR_SIDE, applyModifiers } from "@/utils/modifierUtils";
 import { shownPage, SETTINGS_PAGE } from "@/layout/SecondarySidebar/Panels/settings/layout";
 
-const ALTGR_LAYOUTS = ["us_intl", "german", "french", "spanish", "italian", "br", "danish", "swiss"];
+const ALTGR_LAYOUTS = ["us_intl", "german", "french", "spanish", "italian", "br", "danish", "swedish", "norwegian", "swiss"];
 
 describe("AltGr data", () => {
     it("German has exactly the AltGr level Windows' German layout has", () => {

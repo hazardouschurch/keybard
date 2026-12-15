@@ -20,10 +20,13 @@ WINDOWS_LAYOUTS = {
     '00000409': 'us', '00020409': 'us_intl', '00000809': 'uk', '00000407': 'german', '0000040C': 'french',
     '0000040A': 'spanish', '00000410': 'italian', '00000416': 'br', '00010416': 'br', '00000406': 'danish',
     '00000807': 'swiss', '00000419': 'russian',
+    # Swedish and Finnish are the same layout on Windows (KBDSW.DLL, KBDFI.DLL); Keybard has one entry for both.
+    '0000041D': 'swedish', '0000040B': 'swedish', '00000414': 'norwegian',
 }
 # xkb layouts with no variant (or nodeadkeys, which types the same characters).
 XKB_LAYOUTS = {'us': 'us', 'gb': 'uk', 'de': 'german', 'fr': 'french', 'es': 'spanish', 'it': 'italian',
-               'br': 'br', 'dk': 'danish', 'ch': 'swiss', 'ru': 'russian'}
+               'br': 'br', 'dk': 'danish', 'se': 'swedish', 'fi': 'swedish', 'no': 'norwegian',
+               'ch': 'swiss', 'ru': 'russian'}
 XKB_SAME_VARIANTS = ('', 'nodeadkeys')
 # xkb layouts Keybard has no legends for, by the name xkb gives them. us(intl) is not Windows'
 # US-International: its AltGr level differs (AltGr+' types ', AltGr+f types ë), so it isn't mapped.
