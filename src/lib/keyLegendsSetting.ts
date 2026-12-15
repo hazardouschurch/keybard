@@ -74,11 +74,33 @@ const SHORT_LABELS: Record<string, string> = {
     zh_pinyin: "ZH-PY", zh_zhuyin: "ZH-ZY", fr_ca: "FR-CA", fr_mac: "FR-MAC", japanese: "JA", korean: "KO", pt: "PT",
     es_latam: "ES-LA", turkish: "TR", ukrainian: "UA",
 };
+/** Language codes for the short names of generated layouts; other languages keep their first word. */
+const LANGUAGE_CODES: Record<string, string> = {
+    English: "EN", German: "DE", French: "FR", Spanish: "ES", Italian: "IT", Portuguese: "PT", Danish: "DA",
+    Swedish: "SV", Finnish: "FI", Norwegian: "NO", Dutch: "NL", Polish: "PL", Czech: "CS", Slovak: "SK",
+    Hungarian: "HU", Turkish: "TR", Greek: "EL", Russian: "RU", Ukrainian: "UA", Japanese: "JA", Korean: "KO",
+    Arabic: "AR", Hebrew: "HE", Icelandic: "IS", Estonian: "ET", Latvian: "LV", Lithuanian: "LT", Romanian: "RO",
+    Croatian: "HR", Serbian: "SR", Slovenian: "SL", Bulgarian: "BG", Persian: "FA", Hindi: "HI",
+};
+
+/**
+ * A generated layout's short name for the compact selects: its language and its variant, so variants of
+ * one language stay apart ("English (UK, Colemak)" is "EN UK COLEMAK", "German (Neo 2)" "DE NEO 2",
+ * "Turkish Q" "TR Q"), cut to 14 characters.
+ */
+function shortOsLabel(label: string): string {
+    const name = label.split(" / ")[0];
+    const paren = name.match(/^([^(]+?)\s*\((.*)\)\s*$/);
+    const [language, ...rest] = (paren ? paren[1] : name).split(/\s+/);
+    const variant = [...rest, ...(paren ? paren[2].split(/,\s*/) : [])].join(" ");
+    const short = `${LANGUAGE_CODES[language] ?? language} ${variant}`.trim().toUpperCase();
+    return short.length > 14 ? `${short.slice(0, 13).trimEnd()}…` : short;
+}
+
 export function shortLayoutLabel(id: string): string {
     if (SHORT_LABELS[id]) return SHORT_LABELS[id];
     if (id === MORE_LAYOUTS) return "MORE…";
-    // A generated layout: the first word of its name ("TURKISH").
-    if (isOsLayoutId(id)) return layoutLabel(id).split(/[\s(/]/)[0].toUpperCase().slice(0, 10);
+    if (isOsLayoutId(id)) return shortOsLabel(layoutLabel(id));
     return String(id).toUpperCase();
 }
 

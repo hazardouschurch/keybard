@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { LAYOUTS, keycodeForToken, getLabelForKeycode } from "@/components/Keyboards/layouts";
 import { positionalLegends } from "@/lib/shiftedLegends";
 import { AUTO_LAYOUT_IDS, classifyLayoutMap, matchLayoutMap, overlayLayoutFor, resolveKeyLegends } from "@/lib/autoLegends";
-import { KEY_LEGENDS_ITEMS, keyLegendsOptions, MORE_LAYOUTS } from "@/lib/keyLegendsSetting";
-import { isOsLayoutId } from "@/lib/osLayouts";
+import { KEY_LEGENDS_ITEMS, keyLegendsOptions, MORE_LAYOUTS, shortLayoutLabel } from "@/lib/keyLegendsSetting";
+import { isOsLayoutId, OS_LAYOUT_ITEMS } from "@/lib/osLayouts";
 
 /**
  * What a browser on Windows reports for each key with no modifier (navigator.keyboard.getLayoutMap),
@@ -130,6 +130,17 @@ describe("the Key legends list order", () => {
         expect(compact.find((o) => o.value === "us_intl")?.label).toBe("US-INTL");
         for (const o of compact) expect(o.label).not.toMatch(/_|^WIN-|^XKB-/);
         expect(compact.at(-1)?.label).toBe("MORE…");
+    });
+
+    it("compact names of generated layouts keep their variant", () => {
+        const short = (label: string) => shortLayoutLabel(OS_LAYOUT_ITEMS.find((i) => i.label === label)!.value);
+        expect(short("English (Dvorak)")).toBe("EN DVORAK");
+        expect(short("English (Colemak)")).toBe("EN COLEMAK");
+        expect(short("German (Neo 2)")).toBe("DE NEO 2");
+        expect(short("Turkish Q")).toBe("TR Q");
+        expect(short("English (UK, Colemak)")).toBe("EN UK COLEMAK");
+        expect(short("English (Dvorak, intl., with dead keys)")).toBe("EN DVORAK INT…");
+        for (const { value } of OS_LAYOUT_ITEMS) expect(shortLayoutLabel(value).length).toBeLessThanOrEqual(14);
     });
 
     it("the selects beside the key pickers use the same order", () => {

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { LAYOUTS, isStructuralToken, tokenText } from "@/components/Keyboards/layouts";
 import { isMacOS } from "@/lib/platform";
-import { isKnownLayout, isOsLayoutId, layoutForOsId, layoutLabel, loadOsLayouts, onOsLayoutsRegistered, osLayoutsLoaded, OS_LAYOUT_ITEMS } from "@/lib/osLayouts";
+import { isKnownLayout, isOsLayoutId, layoutForOsId, layoutLabel, loadOsLayouts, isPrimaryOsLayout, onOsLayoutsRegistered, osLayoutsLoaded, OS_LAYOUT_ITEMS } from "@/lib/osLayouts";
 
 /**
  * Key legends: Automatic. The legends follow the keyboard layout the computer is using right now.
@@ -143,55 +143,83 @@ export function layoutCodeMap(layoutId: string): Record<string, string> {
 const BROWSER_LAYOUT_IDS = AUTO_LAYOUT_IDS.filter((id) => id !== "us_intl");
 
 /**
- * The generated layouts the browser's map is compared with, once their rows are loaded: those whose
- * unshifted characters differ from every hand-written layout and every generated one before them (the
- * browser sees only unshifted characters, so layouts that differ only at Shift or AltGr read as the first
- * of them). Windows layouts come before Linux ones, so of two that read the same the Windows one is named.
+ * The generated layouts the browser's map is compared with, once their rows are loaded, grouped by their
+ * unshifted characters (all the browser sees). Groups that type what a hand-written layout types are left
+ * out: the hand-written one names them. A group with several layouts names one only if exactly one of them
+ * is its language's default Windows layout, or, with none, exactly one is a default xkb layout
+ * (isPrimaryOsLayout); otherwise the browser can't tell them apart and names none.
  */
-let generatedCandidates: string[] | null = null;
-onOsLayoutsRegistered(() => { generatedCandidates = null; });
-function generatedLayoutIds(): string[] {
+type Group = { ids: string[]; named: string | null; map: Record<string, string> };
+let generatedGroups: Group[] | null = null;
+onOsLayoutsRegistered(() => { generatedGroups = null; });
+function generatedLayoutGroups(): Group[] {
     if (!osLayoutsLoaded()) return [];
-    if (generatedCandidates) return generatedCandidates;
-    const seen = new Set(BROWSER_LAYOUT_IDS.map((id) => JSON.stringify(layoutCodeMap(id))));
-    const ids: string[] = [];
-    const windowsFirst = [...OS_LAYOUT_ITEMS].sort((a, b) => Number(a.value.startsWith("xkb-")) - Number(b.value.startsWith("xkb-")));
-    for (const { value } of windowsFirst) {
-        const sig = JSON.stringify(layoutCodeMap(value));
-        if (!LAYOUTS[value] || seen.has(sig)) continue;
-        seen.add(sig);
-        ids.push(value);
+    if (generatedGroups) return generatedGroups;
+    const hand = new Set(BROWSER_LAYOUT_IDS.map((id) => JSON.stringify(layoutCodeMap(id))));
+    const bySig = new Map<string, Group>();
+    for (const { value } of OS_LAYOUT_ITEMS) {
+        if (!LAYOUTS[value]) continue;
+        const map = layoutCodeMap(value);
+        const sig = JSON.stringify(map);
+        if (hand.has(sig)) continue;
+        const group = bySig.get(sig);
+        if (group) group.ids.push(value);
+        else bySig.set(sig, { ids: [value], named: null, map });
     }
-    return (generatedCandidates = ids);
+    // The legends follow the Windows tables, so a Windows default layout comes before a Linux one.
+    const one = (ids: string[]) => (ids.length === 1 ? ids[0] : null);
+    for (const group of bySig.values()) {
+        const primary = group.ids.filter(isPrimaryOsLayout);
+        const windows = primary.filter((id) => id.startsWith("win-"));
+        group.named = group.ids.length === 1 ? group.ids[0]
+            : primary.length ? (windows.length ? one(windows) : one(primary))
+            : one(group.ids.filter((id) => id.startsWith("win-"))); // no default layout: a lone Windows one
+    }
+    return (generatedGroups = [...bySig.values()]);
 }
 
 /**
  * A dead key comes back from the browser as its spacing character or as the combining mark (U+0301 for
- * ´); the legends hold the spacing character. Both compare as the spacing one.
+ * ´); the legends hold the spacing character. A combining mark matches its spacing character. Compared
+ * with the hand-written layouts it also matches the ASCII key that types it on US-International (U+0301
+ * from the ' key, U+0308 from the " key), so US-International on Linux reads as US; the generated layouts
+ * are compared strictly, so a layout with a real ´ there doesn't match it as well.
  */
-const COMBINING: Record<string, string> = {
-    "\u0300": "`", "\u0301": "´", "\u0302": "^", "\u0303": "~", "\u0304": "¯", "\u0306": "˘", "\u0307": "˙",
-    "\u0308": "¨", "\u030A": "˚", "\u030B": "˝", "\u030C": "ˇ", "\u0327": "¸", "\u0328": "˛",
+const COMBINING: Record<string, string[]> = {
+    "\u0300": ["`"], "\u0301": ["´", "'"], "\u0302": ["^"], "\u0303": ["~"], "\u0304": ["¯"], "\u0306": ["˘"],
+    "\u0307": ["˙"], "\u0308": ["¨", '"'], "\u030A": ["˚"], "\u030B": ["˝"], "\u030C": ["ˇ"], "\u0327": ["¸"], "\u0328": ["˛"],
 };
-const sameChar = (got: string, want: string) => {
-    const g = COMBINING[got] ?? got, w = COMBINING[want] ?? want;
-    return g.toLowerCase() === w.toLowerCase();
+const sameChar = (got: string, want: string, loose: boolean) => {
+    const spacing = COMBINING[got];
+    if (spacing) return loose ? spacing.includes(want) : spacing[0] === want;
+    return got.toLowerCase() === want.toLowerCase();
 };
 
 type Get = (code: string) => string | undefined;
 
-/** Each candidate's misses against the browser's map, fewest first (a candidate needs 30 keys compared). */
+/** How many of `map`'s keys the browser's map types differently, or null when fewer than 30 compare. */
+function misses(map: Record<string, string>, get: Get, loose = false): number | null {
+    const r = compare(map, get, loose);
+    return r.compared >= 30 ? r.missed : null;
+}
+function compare(map: Record<string, string>, get: Get, loose: boolean): { missed: number; compared: number } {
+    let missed = 0, compared = 0;
+    for (const [code, want] of Object.entries(map)) {
+        const got = get(code);
+        // A key whose character draws as nothing (a format character such as U+00AD) says nothing either way.
+        if (got === undefined || want === "") continue;
+        compared++;
+        if (!sameChar(got, want, loose)) missed++;
+    }
+    return { missed, compared };
+}
+
+/** Each candidate's misses against the browser's map, fewest first. */
 function score(ids: readonly string[], get: Get): [string, number][] {
     const scores: [string, number][] = [];
     for (const id of ids) {
-        let misses = 0, compared = 0;
-        for (const [code, want] of Object.entries(layoutCodeMap(id))) {
-            const got = get(code);
-            if (got === undefined) continue;
-            compared++;
-            if (!sameChar(got, want)) misses++;
-        }
-        if (compared >= 30) scores.push([id, misses]);
+        const m = misses(layoutCodeMap(id), get, true);
+        if (m !== null) scores.push([id, m]);
     }
     return scores.sort((a, b) => a[1] - b[1]);
 }
@@ -201,7 +229,7 @@ function decide(scores: [string, number][], mac: boolean): BrowserLayout {
     const [best, next] = scores;
     if (!best || best[1] > 2) return null;
     if (best[1] === 0 && (!next || next[1] > 0)) return best[0];
-    const close = scores.filter(([, misses]) => misses <= best[1] + 2).map(([id]) => id);
+    const close = scores.filter(([, m]) => m <= best[1] + 2).map(([id]) => id);
     if (close.length > 1 || mac) return { unsure: close };
     return best[0];
 }
@@ -212,23 +240,37 @@ function decide(scores: [string, number][], mac: boolean): BrowserLayout {
  * reports differently). It is `unsure` when it is off at all and another layout is within two keys of it,
  * and, on a Mac, whenever it is not an exact match (Mac layouts aren't the Windows tables the legends follow).
  *
- * The hand-written layouts are compared first, and their answer stands when it names one. Only when none
- * of them matches, or the match is unsure, are the generated layouts (once loaded) consulted: one of them
- * is taken when it matches exactly and nothing else, hand-written or generated, is as close.
+ * The hand-written layouts are compared first. An exact match among them stands. Otherwise the generated
+ * layouts (once loaded) are compared too: a generated group that matches exactly, alone, and names one
+ * layout wins over a hand-written match that is off by a key or two. When the browser can't tell
+ * generated layouts apart, the hand-written answer stays.
  */
 export function matchLayoutMap(layoutMap: ReadonlyMap<string, string> | Record<string, string>, mac = isMacOS()): BrowserLayout {
     const get: Get = (code) => (layoutMap instanceof Map ? layoutMap.get(code) : (layoutMap as Record<string, string>)[code]);
     const hand = score(BROWSER_LAYOUT_IDS, get);
     const first = decide(hand, mac);
-    if (typeof first === "string") return first;
-    const generated = generatedLayoutIds();
-    if (!generated.length) return first;
-    const all = [...hand, ...score(generated, get)].sort((a, b) => a[1] - b[1]);
-    const [best, next] = all;
-    if (best && best[1] === 0 && (!next || next[1] > 0) && !mac) return best[0];
-    // Nothing exact and alone: keep the hand-written answer (unsure), or say how close the generated ones come.
+    if (hand[0]?.[1] === 0) return first; // exact hand-written: one layout, or unsure between hand-written ones
+    const groups = generatedLayoutGroups();
+    if (!groups.length) return first;
+    const scored = groups
+        .map((group) => ({ group, ...compare(group.map, get, false) }))
+        .filter((g) => g.compared >= 30)
+        .map((g) => ({ group: g.group, misses: g.missed, compared: g.compared }))
+        .sort((a, b) => a.misses - b.misses);
+    // Of several exact matches, one that types something on more of the keys says more: a layout that
+    // types nothing on a key matches whatever the browser reports there by not comparing it.
+    const allExact = scored.filter((g) => g.misses === 0);
+    const most = Math.max(0, ...allExact.map((g) => g.compared));
+    const exact = allExact.filter((g) => g.compared === most);
+    if (exact.length === 1 && exact[0].group.named && !mac) return exact[0].group.named;
     if (first) return first;
-    return decide(all, mac);
+    // No hand-written layout within two keys: say how close the generated ones come, naming none
+    // the browser can't tell apart.
+    const best = scored[0];
+    if (!best || best.misses > 2) return null;
+    const close = scored.filter((g) => g.misses <= best.misses + 2);
+    if (close.length === 1 && best.group.named && best.misses > 0 && !mac) return best.group.named;
+    return { unsure: close.flatMap((g) => g.group.named ? [g.group.named] : g.group.ids) };
 }
 
 /** matchLayoutMap's layout, or null when it matches none or is unsure. */

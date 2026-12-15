@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode, useMemo } from "react";
 import { ALTGR_LEGENDS_SETTING, DEFAULT_ALTGR_LEGENDS, DEFAULT_SHIFTED_LEGENDS, SHIFTED_LEGENDS_SETTING } from "@/lib/shiftedLegends";
 import { altgrLegendsFromSearch, keyLegendsFromSearch } from "@/lib/deepLinks";
-import { isKnownLayout, isOsLayoutId, layoutLabel, loadOsLayouts, useOsLayoutsState } from "@/lib/osLayouts";
+import { isKnownLayout, isOsLayoutId, layoutLabel, loadOsLayouts, osLayoutIdIgnoringCase, useOsLayoutsState } from "@/lib/osLayouts";
 import { DEFAULT_KEY_LEGENDS, INTERNATIONAL_SETTING, resolveKeyLegendsLayout } from "@/lib/keyLegendsSetting";
 import { AUTO_LAYOUT, detectBrowserLayout, resolveKeyLegends, useOverlayLayout, type BrowserLayout, type KeyLegendsStatus } from "@/lib/autoLegends";
 import { MAX_FINGER_CLUSTER_SQUEEZE_U } from "@/constants/keyboard-visuals";
@@ -67,7 +67,9 @@ export const LayoutSettingsProvider: React.FC<{ children: ReactNode }> = ({ chil
     // ?keyLegends=german opens with that Key legends layout (review links; not saved) until a layout is chosen.
     const layoutLink = useRef<string | null>((() => {
         const fromLink = typeof window === "undefined" ? null : keyLegendsFromSearch(window.location.search);
-        return fromLink && isKnownLayout(fromLink) ? fromLink : null;
+        // Ids are lower case except some generated ones (xkb-de-T3): those are matched whatever the case.
+        const id = fromLink && (isKnownLayout(fromLink) ? fromLink : osLayoutIdIgnoringCase(fromLink));
+        return id || null;
     })());
     const [keyLegendsChoice, setKeyLegendsChoice] = useState<string>(layoutLink.current ?? DEFAULT_KEY_LEGENDS);
     const [keyVariant, setKeyVariantState] = useState<KeyVariant>("default");

@@ -33,6 +33,22 @@ export function layoutForOsId(osId: string | null | undefined): string | null {
     return INDEX.windows[osId.toUpperCase()] ?? INDEX.xkb[osId] ?? null;
 }
 
+/** A generated id as the index spells it, whatever its case ("xkb-de-t3" finds xkb-de-T3); null if none. */
+const BY_LOWER = new Map(INDEX.list.map(([value]) => [value.toLowerCase(), value]));
+export const osLayoutIdIgnoringCase = (id: string): string | null => BY_LOWER.get(id.toLowerCase()) ?? null;
+
+/**
+ * Generated layouts that are the default layout of their language: a Windows KLID with no variant in
+ * its high word (0000080A Latin American, not 0001080A), or an xkb layout without a variant (tr, not
+ * tr(alt)). When several generated layouts type the same unshifted characters, these are the ones the
+ * browser's map names.
+ */
+const PRIMARY = new Set([
+    ...Object.entries(INDEX.windows).filter(([klid]) => klid.startsWith("0000")).map(([, id]) => id),
+    ...Object.entries(INDEX.xkb).filter(([name]) => !name.includes("(")).map(([, id]) => id),
+]);
+export const isPrimaryOsLayout = (id: string): boolean => PRIMARY.has(id);
+
 const FROW = "{escape} {f1} {f2} {f3} {f4} {f5} {f6} {f7} {f8} {f9} {f10} {f11} {f12}";
 const MODS = "{controlleft} {altleft} {metaleft} {space} {metaright} {altright} {controlright}";
 const wrap = (r: string[]) => [FROW, `${r[0]} {backspace}`, `{tab} ${r[1]}`, `{capslock} ${r[2]} {enter}`, `{shiftleft} ${r[3]} {shiftright}`, MODS];

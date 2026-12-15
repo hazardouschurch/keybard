@@ -1,4 +1,5 @@
 import { type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { OS_LAYOUT_ITEMS } from "@/lib/osLayouts";
 
@@ -11,11 +12,12 @@ interface Props {
 
 /**
  * Settings' "More layouts…": every generated OS layout (osLayouts.ts) in a list filtered as you type.
- * The filter keeps focus; arrow keys move through the list, Enter chooses, Escape closes.
+ * The filter keeps focus; arrow keys move through the list, Enter chooses, Escape closes. It opens on
+ * the current choice, which keeps a check mark; the caller returns focus to its select on close.
  */
 export default function MoreLayouts({ value, onChoose, onClose }: Props) {
     const [filter, setFilter] = useState("");
-    const [active, setActive] = useState(0);
+    const [active, setActive] = useState(() => Math.max(0, OS_LAYOUT_ITEMS.findIndex((i) => i.value === value)));
     const listId = useId();
     const listRef = useRef<HTMLUListElement>(null);
 
@@ -23,7 +25,12 @@ export default function MoreLayouts({ value, onChoose, onClose }: Props) {
         const terms = filter.toLowerCase().split(/\s+/).filter(Boolean);
         return terms.length ? OS_LAYOUT_ITEMS.filter((i) => terms.every((t) => i.label.toLowerCase().includes(t))) : OS_LAYOUT_ITEMS;
     }, [filter]);
-    useEffect(() => setActive(0), [filter]);
+    // It opens on the current choice; a changed filter starts at the top.
+    const shownFilter = useRef(filter);
+    useEffect(() => {
+        if (shownFilter.current !== filter) setActive(0);
+        shownFilter.current = filter;
+    }, [filter]);
     useEffect(() => {
         listRef.current?.querySelector(`[data-index="${active}"]`)?.scrollIntoView?.({ block: "nearest" });
     }, [active]);
@@ -72,16 +79,18 @@ export default function MoreLayouts({ value, onChoose, onClose }: Props) {
                         id={optionId(i)}
                         data-index={i}
                         role="option"
-                        aria-selected={item.value === value}
-                        onMouseEnter={() => setActive(i)}
+                        aria-selected={i === active}
+                        aria-current={item.value === value ? "true" : undefined}
+                        onMouseMove={() => { if (i !== active) setActive(i); }}
                         onMouseDown={(e) => e.preventDefault()}
                         onClick={() => onChoose(item.value)}
                         className={cn(
-                            "cursor-pointer rounded px-2 py-1 text-sm text-kb-ink",
+                            "flex cursor-pointer items-center gap-1.5 rounded px-2 py-1 text-sm text-kb-ink",
                             i === active && "bg-muted",
                             item.value === value && "font-semibold",
                         )}
                     >
+                        <Check aria-hidden className={cn("h-3.5 w-3.5 shrink-0", item.value !== value && "invisible")} />
                         {item.label}
                     </li>
                 ))}

@@ -1,9 +1,12 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { LAYOUTS, keycodeForToken, isStructuralToken, tokenText } from "@/components/Keyboards/layouts";
-import { classifyLayoutMap, layoutCodeMap, overlayLayoutFor, resolveKeyLegends } from "@/lib/autoLegends";
+import { classifyLayoutMap, layoutCodeMap, matchLayoutMap, overlayLayoutFor, resolveKeyLegends } from "@/lib/autoLegends";
 import { KEY_LEGENDS_ITEMS, LISTED_LAYOUTS, resolveKeyLegendsLayout } from "@/lib/keyLegendsSetting";
-import { OS_LAYOUT_ITEMS, drawableLayout, isOsLayoutId, layoutForOsId, layoutLabel, loadOsLayouts, osLayoutsLoaded } from "@/lib/osLayouts";
+import { OS_LAYOUT_ITEMS, osLayoutIdIgnoringCase, drawableLayout, isOsLayoutId, layoutForOsId, layoutLabel, loadOsLayouts, osLayoutsLoaded } from "@/lib/osLayouts";
 import handReadings from "../fixtures/os-layouts-hand.json";
+// What Chrome's keyboard map gives on Windows for these layouts: each key's unshifted character read with
+// ToUnicodeEx (as scripts/layouts/winlayout.py does), dead keys as their spacing character.
+import windowsMaps from "../fixtures/windows-browser-maps.json";
 
 /**
  * Per level, each key's character by KeyboardEvent.code (layoutCodeMap's placing). `structure` is the
@@ -47,6 +50,12 @@ describe("generated OS layouts: the index (always loaded)", () => {
         expect(layoutLabel(layoutForOsId("00000481")!)).toMatch(/Maori/);
         expect(layoutForOsId("00000404")).toBe("us"); // Chinese (Traditional) - US Keyboard
         expect(layoutForOsId(null)).toBeNull();
+    });
+
+    it("a ?keyLegends= link finds generated ids whatever their case", () => {
+        expect(osLayoutIdIgnoringCase("xkb-de-t3")).toBe("xkb-de-T3");
+        expect(osLayoutIdIgnoringCase("WIN-0000041F")).toBe("win-0000041f");
+        expect(osLayoutIdIgnoringCase("no-such-layout")).toBeNull();
     });
 
     it("offers them in Key legends after the listed layouts' first two, A to Z", () => {
@@ -148,5 +157,57 @@ describe("generated OS layouts: the rows", () => {
         expect(classifyLayoutMap(layoutCodeMap("danish"))).toBe("danish");
         const turkish = layoutForOsId("0000041F")!;
         expect(classifyLayoutMap(layoutCodeMap(turkish))).toBe(turkish);
+    });
+
+    type WindowsMap = { map: Record<string, string>; dead: Record<string, string> };
+    const MARK: Record<string, string> = { "´": "\u0301", "`": "\u0300", "^": "\u0302", "~": "\u0303", "¨": "\u0308", "'": "\u0301", '"': "\u0308" };
+    /** A real Windows map as Chrome reports it: dead keys as spacing characters, or (Linux) as combining marks. */
+    const browserMap = (klid: string, combining = false) => {
+        const { map, dead } = (windowsMaps as Record<string, WindowsMap>)[klid];
+        return combining ? { ...map, ...Object.fromEntries(Object.entries(dead).map(([code, ch]) => [code, MARK[ch] ?? ch])) } : map;
+    };
+
+    it.each([
+        ["0000041F", "Turkish Q"],
+        ["00060409", "Colemak"],
+        ["00000405", "Czech"],
+        ["0000045A", "Syriac"],
+        ["0000040D", "Hebrew"],
+    ])("the browser's map of Windows %s names %s, not a layout that only shares its unshifted characters", (klid, label) => {
+        for (const combining of [false, true]) {
+            const got = classifyLayoutMap(browserMap(klid, combining));
+            expect(got && layoutLabel(got), `${klid}${combining ? " (combining marks)" : ""}`).toContain(label);
+        }
+    });
+
+    it("never names one of several default layouts the browser can't tell apart", () => {
+        // Latin American and Guarani, Serbian and Bosnian (Cyrillic), type the same unshifted characters:
+        // both are their language's default Windows layout, so neither is named.
+        for (const klid of ["0000080A", "00000474", "00000C1A", "0000201A"]) {
+            const got = matchLayoutMap(browserMap(klid), false);
+            expect(typeof got, klid).not.toBe("string");
+        }
+        // Hebrew (Standard) types Hebrew's unshifted characters; Hebrew is the default, so it is named.
+        expect(classifyLayoutMap(browserMap("0002040D"))).toBe(layoutForOsId("0000040D"));
+    });
+
+    it("an exact generated match beats a hand-written one a key or two off, but never an exact hand-written one", () => {
+        // Faeroese: Danish but for ð on the key right of Å. German Extended (E2): German but for a dead ˟
+        // on the ISO key. German Extended (E1) types German's unshifted characters exactly: German stands.
+        expect(classifyLayoutMap(browserMap("00000438"))).toBe(layoutForOsId("00000438"));
+        expect(classifyLayoutMap(browserMap("00030407"))).toBe(layoutForOsId("00030407"));
+        expect(classifyLayoutMap(browserMap("00020407"))).toBe("german");
+        for (const [klid, id] of [["00000407", "german"], ["0000040C", "french"], ["0000041D", "swedish"], ["00000414", "norwegian"], ["00000406", "danish"], ["00000809", "uk"]]) {
+            expect(classifyLayoutMap(browserMap(klid)), klid).toBe(id);
+            expect(classifyLayoutMap(browserMap(klid, true)), `${klid} (combining marks)`).toBe(id);
+        }
+    });
+
+    it("US-International on Linux (dead keys as U+0300 and U+0301) reads as US, never Chuvash", () => {
+        const linux = browserMap("00020409", true);
+        expect(linux.Quote).toBe("\u0301");
+        expect(linux.Backquote).toBe("\u0300");
+        expect(classifyLayoutMap(linux)).toBe("us");
+        expect(classifyLayoutMap(browserMap("00020409"))).toBe("us");
     });
 });

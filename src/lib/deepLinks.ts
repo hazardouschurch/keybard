@@ -72,7 +72,7 @@ export function pickerAltGrFromSearch(search: string): boolean {
 }
 
 
-/** ?keyLegends=<layout id>, lower-cased; absent is null (the caller checks it names a layout). */
+/** ?keyLegends=<layout id>, lower-cased; absent is null (the caller checks it names a layout, matching generated ids whatever their case). */
 export function keyLegendsFromSearch(search: string): string | null {
     const value = param(search, KEY_LEGENDS_PARAM)?.trim().toLowerCase();
     return value ? value : null;

@@ -161,6 +161,12 @@ const SettingsPanel = () => {
 
     // Key legends' "More layouts…" list: opened from its select, or from "More…" beside the key pickers.
     const [moreLayoutsOpen, setMoreLayoutsOpen] = useState(false);
+    const keyLegendsRowRef = useRef<HTMLDivElement>(null);
+    // Choosing, Escape or Close returns focus to the Key legends select.
+    const closeMoreLayouts = useCallback(() => {
+        setMoreLayoutsOpen(false);
+        requestAnimationFrame(() => keyLegendsRowRef.current?.querySelector("select")?.focus());
+    }, []);
     useEffect(() => {
         if (takeMoreLayoutsRequest()) setMoreLayoutsOpen(true);
         return onMoreLayoutsRequest(() => setMoreLayoutsOpen(true));
@@ -211,7 +217,7 @@ const SettingsPanel = () => {
             const status = keyLegendsStatus?.text;
             const own = row.description ?? definition.description;
             return (
-                <div key={row.setting}>
+                <div key={row.setting} ref={keyLegendsRowRef}>
                     <SettingRow
                         definition={{ ...definition, items: keyLegendsItems(keyLegendsChoice) }}
                         label={label}
@@ -228,8 +234,8 @@ const SettingsPanel = () => {
                     {moreLayoutsOpen && (
                         <MoreLayouts
                             value={keyLegendsChoice}
-                            onChoose={(id) => { setInternationalLayout(id); setMoreLayoutsOpen(false); }}
-                            onClose={() => setMoreLayoutsOpen(false)}
+                            onChoose={(id) => { setInternationalLayout(id); closeMoreLayouts(); }}
+                            onClose={closeMoreLayouts}
                         />
                     )}
                 </div>
