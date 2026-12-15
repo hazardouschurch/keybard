@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LAYOUTS, keycodeForToken, getLabelForKeycode } from "@/components/Keyboards/layouts";
+import { positionalLegends } from "@/lib/shiftedLegends";
 import { AUTO_LAYOUT_IDS, classifyLayoutMap, matchLayoutMap, overlayLayoutFor, resolveKeyLegends } from "@/lib/autoLegends";
 import { KEY_LEGENDS_ITEMS, keyLegendsOptions } from "@/lib/keyLegendsSetting";
 
@@ -69,6 +70,19 @@ describe("Swedish / Finnish and Norwegian rows (the Windows tables, read with To
     });
 });
 
+describe("the key left of Enter: KC_BSLASH and KC_NONUS_HASH are one key on ISO layouts", () => {
+    // Windows and Linux type the same character for both keycodes there. The stock keymap uses KC_BSLASH.
+    const cases: [string, string, string][] = [["swedish", "'", "*"], ["norwegian", "'", "*"], ["danish", "'", "*"], ["german", "#", "'"], ["uk", "#", "~"], ["us", "\\", "|"]];
+    // On US (no ISO key drawn) KC_NONUS_HASH shows the backslash key's legend: Windows types \\ for it there.
+    it.each(cases)("%s shows %s (Shift %s) for both keycodes and their short names", (id, base, shifted) => {
+        for (const kc of ["KC_BSLASH", "KC_BSLS", "KC_NONUS_HASH", "KC_NUHS"]) {
+            expect(getLabelForKeycode(kc, id), `${id} ${kc}`).toBe(base);
+            expect(getLabelForKeycode(`LSFT(${kc})`, id), `${id} LSFT(${kc})`).toBe(shifted);
+            expect(positionalLegends(kc, id), `${id} ${kc}`).toMatchObject({ base, shifted });
+        }
+    });
+});
+
 describe("Automatic picks the Nordic layouts", () => {
     it("they are Automatic layouts", () => {
         for (const id of ["danish", "swedish", "norwegian"]) expect(AUTO_LAYOUT_IDS).toContain(id);
@@ -106,6 +120,14 @@ describe("the Key legends list order", () => {
         expect(rest).toContain("Norwegian");
         expect(rest.indexOf("Danish")).toBeLessThan(rest.indexOf("English (US-International)"));
         expect(rest.indexOf("English (US-International)")).toBeLessThan(rest.indexOf("French"));
+    });
+
+    it("compact selects show short names, not ids", () => {
+        const compact = keyLegendsOptions("auto", "swedish", true);
+        expect(compact.map((o) => o.label).slice(0, 3)).toEqual(["AUTO", "US", "UK"]);
+        expect(compact.find((o) => o.value === "swedish")?.label).toBe("SV/FI");
+        expect(compact.find((o) => o.value === "us_intl")?.label).toBe("US-INTL");
+        for (const o of compact) expect(o.label).not.toMatch(/_/);
     });
 
     it("the selects beside the key pickers use the same order", () => {

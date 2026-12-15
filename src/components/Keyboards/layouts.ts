@@ -659,6 +659,7 @@ export const getLabelForKeycode = (keycode: string, layoutId: string): string | 
     // A key is its position: find the position whose unshifted token is this keycode and read the
     // legend there, from the shift row when shifted. (Matching the shown characters by their US
     // names picks the wrong key wherever a layout moves a character: German Shift+KC_COMMA is ";".)
+    targetKeycode = positionKeycode(layoutId, targetKeycode);
     for (let r = 0; r < layout.default.length; r++) {
         const defaults = layout.default[r].split(" ");
         const shifts = (layout.shift[r] ?? "").split(" ");
@@ -753,3 +754,22 @@ export function positionalKeyMap(layout: LayoutDefinition): Record<string, strin
 
 LAYOUT_KEY_MAPS.swedish = positionalKeyMap(LAYOUTS.swedish);
 LAYOUT_KEY_MAPS.norwegian = positionalKeyMap(LAYOUTS.norwegian);
+
+/** Other names of the keys a picker row can hold. */
+const SHORT_NAMES: Record<string, string> = { KC_BSLS: "KC_BSLASH", KC_NUHS: "KC_NONUS_HASH", KC_NUBS: "KC_NONUS_BSLASH" };
+
+/**
+ * The keycode whose position draws `code` on this layout. The key left of Enter is KC_BSLASH on a US
+ * (ANSI) board and KC_NONUS_HASH on an ISO one, and the OS types the same character for both (Windows and
+ * Linux read both as that one key). So a layout that draws only one of the two draws its legend for the
+ * other too: the stock keymap's KC_BSLASH shows ' on Swedish and # on German and English (UK).
+ */
+export function positionKeycode(layoutId: string, code: string): string {
+    const kc = SHORT_NAMES[code] ?? code;
+    if (kc !== "KC_BSLASH" && kc !== "KC_NONUS_HASH") return kc;
+    const layout = LAYOUTS[layoutId] || LAYOUTS.us;
+    const drawn = new Set(layout.default.flatMap((row) => row.split(" ")).filter((t) => t && !/^\{.+\}$/.test(t)).map((t) => keycodeForToken(layoutId, t)));
+    if (drawn.has(kc)) return kc;
+    const other = kc === "KC_BSLASH" ? "KC_NONUS_HASH" : "KC_BSLASH";
+    return drawn.has(other) ? other : kc;
+}

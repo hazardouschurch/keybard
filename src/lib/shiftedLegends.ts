@@ -17,7 +17,7 @@
  * Letter keys that have one get base lower left and AltGr lower right. Where the key
  * has no room for them (bands, combo folds) it keeps the two-legend diagonal.
  */
-import { BUTTON_TO_KEYCODE_MAP, getLabelForKeycode, KEY_DISPLAY_OVERRIDES, LAYOUT_KEY_MAPS, LAYOUTS, US_SHIFT_ALIASES } from "@/components/Keyboards/layouts";
+import { BUTTON_TO_KEYCODE_MAP, getLabelForKeycode, KEY_DISPLAY_OVERRIDES, LAYOUT_KEY_MAPS, LAYOUTS, positionKeycode, US_SHIFT_ALIASES } from "@/components/Keyboards/layouts";
 import type { KeyContent } from "@/types/keyboard.types";
 import { isMacOS } from "@/lib/platform";
 
@@ -68,8 +68,9 @@ const legendText = (token: string) => KEY_DISPLAY_OVERRIDES[token] || token.repl
  * QWERTY picker draws. (Looking the shifted symbol up by name instead can find a token
  * that names another key, such as French ":" or Danish "-".)
  */
-export function positionalLegends(code: string, layoutId: string): (DualLegend & { shifted: string }) | null {
+export function positionalLegends(keycode: string, layoutId: string): (DualLegend & { shifted: string }) | null {
     const layout = LAYOUTS[layoutId] || LAYOUTS.us;
+    const code = positionKeycode(layoutId, keycode);
     const keyMap = LAYOUT_KEY_MAPS[layoutId] || {};
     for (let r = 0; r < layout.default.length; r++) {
         const tokens = layout.default[r].split(" ");

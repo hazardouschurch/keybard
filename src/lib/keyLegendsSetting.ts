@@ -49,13 +49,22 @@ export function keyLegendsItems(choice: string): { label: string; value: string 
     return [...KEY_LEGENDS_ITEMS, { label: LAYOUTS[choice].label, value: choice }];
 }
 
+/** Short names for the compact selects beside the key pickers (bottom bar), by layout id. */
+const SHORT_LABELS: Record<string, string> = {
+    [AUTO_LAYOUT]: "AUTO", us: "US", uk: "UK", us_intl: "US-INTL", german: "DE", french: "FR", spanish: "ES", italian: "IT",
+    br: "BR", danish: "DA", swedish: "SV/FI", norwegian: "NO", swiss: "CH", arabic: "AR", russian: "RU",
+    zh_pinyin: "ZH-PY", zh_zhuyin: "ZH-ZY", fr_ca: "FR-CA", fr_mac: "FR-MAC", japanese: "JA", korean: "KO", pt: "PT",
+    es_latam: "ES-LA", turkish: "TR", ukrainian: "UA",
+};
+export const shortLayoutLabel = (id: string) => SHORT_LABELS[id] ?? id.toUpperCase();
+
 /**
  * The layout selects beside the key pickers: the same choices as Settings. Automatic names the layout it shows
- * ("Automatic: German"); compact selects show short codes ("AUTO", "GERMAN").
+ * ("Automatic: German"); compact selects show short names ("AUTO", "DE").
  */
 export function keyLegendsOptions(choice: string, shownLayout: string, compact = false): { label: string; value: string }[] {
     return keyLegendsItems(choice).map((item) => {
-        if (compact) return { label: item.value.toUpperCase(), value: item.value };
+        if (compact) return { label: shortLayoutLabel(item.value), value: item.value };
         if (item.value === AUTO_LAYOUT) return { label: `Automatic: ${LAYOUTS[shownLayout]?.label ?? LAYOUTS.us.label}`, value: item.value };
         return item;
     });

@@ -30,6 +30,7 @@ describe("AltGr data", () => {
             KC_MINUS: "¥", KC_EQUAL: "×",
             KC_Q: "ä", KC_W: "å", KC_E: "é", KC_R: "®", KC_T: "þ", KC_Y: "ü", KC_U: "ú", KC_I: "í", KC_O: "ó", KC_P: "ö",
             KC_LBRACKET: "«", KC_RBRACKET: "»", KC_BSLASH: "¬",
+            KC_NONUS_HASH: "¬", // the same key as KC_BSLASH to the OS (layouts.ts positionKeycode)
             KC_A: "á", KC_S: "ß", KC_D: "ð", KC_L: "ø", KC_SCOLON: "¶", KC_QUOTE: "´",
             KC_Z: "æ", KC_C: "©", KC_N: "ñ", KC_M: "µ", KC_COMMA: "ç", KC_SLASH: "¿",
         };
