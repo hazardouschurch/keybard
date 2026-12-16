@@ -43,7 +43,7 @@ describe('UnsupportedFirmwareCard', () => {
         site.current = where;
         render(<UnsupportedFirmwareCard info={{ kind: 'unknown' }} />);
         fireEvent.click(screen.getByRole('button', { name: 'Install by hand' }));
-        expect(screen.getByRole('link', { name: /x4.6.11 for both halves/ })).toHaveAttribute('href', '/firmware/x4.6.11/svalboard_sval_x4.6.11.uf2');
+        expect(screen.getByRole('link', { name: /x4.6.12 for both halves/ })).toHaveAttribute('href', '/firmware/x4.6.12/svalboard_sval_x4.6.12.uf2');
     });
 
     it('sends other keyboards elsewhere without the Svalboard download', () => {
