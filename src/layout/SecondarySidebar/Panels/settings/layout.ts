@@ -88,7 +88,7 @@ export const SETTINGS_PAGE: SettingsSection[] = [
             { setting: PANEL_POSITION_SETTING },
             { setting: "typing-binds-key", label: "Typing binds a key" },
             { setting: "serial-assignment", label: "Advance after assigning", description: "After you assign a key, select the next one in this order." },
-            { setting: "international-keyboards", label: "Key legends", description: "The keyboard layout your computer uses, so keys show what they type." },
+            { setting: "international-keyboards", label: "Key legends", description: "Only changes legends. Typing follows your computer's language." },
             { setting: SHIFTED_LEGENDS_SETTING, label: "Shifted Key Symbols" },
             { setting: ALTGR_LEGENDS_SETTING, label: "AltGr Symbols" },
             { setting: COMBO_INDICATOR_SETTING, label: "Combo indicators" },

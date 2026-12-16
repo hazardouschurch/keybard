@@ -122,7 +122,7 @@ def main() -> int:
         # 4. A layout chosen by hand sticks; Automatic again follows.
         page.evaluate("window.__layout = 'german'")
         select(page).select_option("uk")
-        check(described(page, "The keyboard layout your computer uses, so keys show what they type."), "a chosen layout has the usual help")
+        check(described(page, "Only changes legends. Typing follows your computer's language."), "a chosen layout has the usual help")
         page.reload()
         expect(page.get_by_label("Search settings")).to_be_visible(timeout=20000)
         toggle = page.locator("#settings-section-appearance-title button")

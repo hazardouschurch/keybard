@@ -42,6 +42,8 @@ class WindowsReaderTests(unittest.TestCase):
             0x08070807: ('swiss', '00000807'),
             0x04070409: ('german', '00000407'),    # English (US) language with the German keyboard
             0x04090407: ('us', '00000409'),        # German language with the US keyboard
+            0x041D041D: ('swedish', '0000041D'), 0x040B040B: ('swedish', '0000040B'),   # one layout on Windows
+            0x04140414: ('norwegian', '00000414'), 0x04060406: ('danish', '00000406'),
         }
         for hkl, (layout, klid) in cases.items():
             with self.subTest(hex(hkl)):
@@ -94,6 +96,8 @@ class OtherSystemsTests(unittest.TestCase):
         self.assertIsNone(xkb_reading(query, 2)['layoutId'])
         self.assertIsNone(xkb_reading('layout: us\nvariant: dvorak\n', 0)['layoutId'])
         self.assertEqual(xkb_reading('layout: gb\n', 0)['layoutId'], 'uk')
+        for xkb, layout in (('se', 'swedish'), ('fi', 'swedish'), ('no', 'norwegian'), ('dk', 'danish')):
+            self.assertEqual(xkb_reading(f'layout: {xkb}\n', 0)['layoutId'], layout, xkb)
         self.assertFalse(xkb_reading('', 0)['available'])
         self.assertFalse(xkb_reading('layout: us\n', 3)['available'])
 
