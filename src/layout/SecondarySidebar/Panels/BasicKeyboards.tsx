@@ -1,6 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import { keyLegendsOptions } from "@/lib/keyLegendsSetting";
-import { useChooseKeyLegends } from "@/hooks/useChooseKeyLegends";
 import { createPortal } from "react-dom";
 
 import QwertyKeyboard from "@/components/Keyboards/QwertyKeyboard";
@@ -64,8 +63,7 @@ const BasicKeyboards = ({ isPicker, trayPortal = false }: Props) => {
     const { assignKeycode, isBinding, selectedTarget } = useKeyBinding();
     const { keyboard } = useKeyboard();
     const { selectedLayer } = useLayer();
-    const { keyVariant, layoutMode, internationalLayout, keyLegendsChoice } = useLayoutSettings();
-    const chooseKeyLegends = useChooseKeyLegends();
+    const { keyVariant, layoutMode, internationalLayout, keyLegendsChoice, setInternationalLayout } = useLayoutSettings();
     // AltGr is Right Alt: its own button, shown only when the layout has an AltGr level. While it is
     // on, the picker shows each key's AltGr character and a click binds RALT(key); it is exclusive
     // with the other modifiers and ignores the L/R side.
@@ -277,7 +275,7 @@ const BasicKeyboards = ({ isPicker, trayPortal = false }: Props) => {
                     <select
                         className="border rounded text-[10px] text-slate-600 dark:text-neutral-300 py-0.5 px-1 border-gray-200 dark:border-neutral-500 bg-gray-50 dark:bg-neutral-800/60 !outline-none focus:border-gray-300 dark:focus:border-neutral-400 cursor-pointer w-full mb-1"
                         value={keyLegendsChoice}
-                        onChange={(e) => chooseKeyLegends(e.target.value)}
+                        onChange={(e) => setInternationalLayout(e.target.value)}
                         title="Keyboard layout"
                     >
                         {keyLegendsOptions(keyLegendsChoice, internationalLayout, true).map((kb) => (<option key={kb.value} value={kb.value}>{kb.label}</option>))}
@@ -537,7 +535,7 @@ const BasicKeyboards = ({ isPicker, trayPortal = false }: Props) => {
                     <select
                         className="text-sm font-medium text-kb-ink bg-transparent border-none p-0 cursor-pointer outline-none focus:ring-0"
                         value={keyLegendsChoice}
-                        onChange={(e) => chooseKeyLegends(e.target.value)}
+                        onChange={(e) => setInternationalLayout(e.target.value)}
                         aria-label="Keyboard layout"
                     >
                         {keyLegendsOptions(keyLegendsChoice, internationalLayout).map((kb) => (<option key={kb.value} value={kb.value}>{kb.label}</option>))}
@@ -554,7 +552,7 @@ const BasicKeyboards = ({ isPicker, trayPortal = false }: Props) => {
                     <select
                         className="font-semibold text-lg text-kb-ink bg-transparent border-none p-0 cursor-pointer outline-none focus:ring-0"
                         value={keyLegendsChoice}
-                        onChange={(e) => chooseKeyLegends(e.target.value)}
+                        onChange={(e) => setInternationalLayout(e.target.value)}
                         aria-label="Keyboard layout"
                     >
                         {keyLegendsOptions(keyLegendsChoice, internationalLayout).map((kb) => (<option key={kb.value} value={kb.value}>{kb.label}</option>))}

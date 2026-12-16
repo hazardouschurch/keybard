@@ -1,6 +1,5 @@
 import { FunctionComponent, useState, useRef, useLayoutEffect, useEffect } from "react";
 import { keyLegendsOptions } from "@/lib/keyLegendsSetting";
-import { useChooseKeyLegends } from "@/hooks/useChooseKeyLegends";
 import { usePreviewedLayerColors } from "@/hooks/useLayerColorPreview";
 import { useKeyBinding } from "@/contexts/KeyBindingContext";
 import { useLayer } from "@/contexts/LayerContext";
@@ -9,7 +8,7 @@ import { Key } from "@/components/Key";
 import { getKeyContents } from "@/utils/keys";
 import { hoverBackgroundClasses, hoverBorderClasses, hoverHeaderClasses } from "@/utils/colors";
 import { KeyContent } from "@/types/keyboard.types";
-import { LAYOUTS, US_SHIFT_ALIASES, keycodeForToken, tokenText, isStructuralToken } from "@/components/Keyboards/layouts";
+import { LAYOUTS, KEY_DISPLAY_OVERRIDES, US_SHIFT_ALIASES, keycodeForToken } from "@/components/Keyboards/layouts";
 import { useLayoutSettings } from "@/contexts/LayoutSettingsContext";
 import { applyModifiers, Modifier, ModifierSide, PLAIN_MODIFIER_KEYCODES, pickerBinding } from "@/utils/modifierUtils";
 import { QWERTY_KEY_PX, TRAY_MIN_KEY_PX } from "@/lib/pickerShape";
@@ -36,8 +35,7 @@ const QwertyKeyboard: FunctionComponent<IProps> = ({ onKeyPress: onKeyPressCallb
     // the picker as it is (letters already draw as capitals), so display and binding agree.
     const [pickerShift, setPickerShift] = useState<ModifierSide | null>(null);
     const layoutName: "default" | "shift" = pickerShift ? "shift" : "default";
-    const { internationalLayout, keyLegendsChoice, layoutMode } = useLayoutSettings();
-    const chooseKeyLegends = useChooseKeyLegends();
+    const { internationalLayout, keyLegendsChoice, setInternationalLayout, layoutMode } = useLayoutSettings();
     const { keyboard } = useKeyboard();
     const { selectedLayer } = useLayer();
     const { isBinding } = useKeyBinding();
@@ -139,10 +137,10 @@ const QwertyKeyboard: FunctionComponent<IProps> = ({ onKeyPress: onKeyPressCallb
                     const positionKeycode = resolveToken(defaultKey);
                     // The click hands over the position's keycode (structural {tokens} keep their name):
                     // with Shift it binds LSFT(that keycode), which the OS turns into the shown character.
-                    const outputKey = isStructuralToken(defaultKey) ? defaultKey : positionKeycode;
+                    const outputKey = defaultKey.startsWith("{") ? defaultKey : positionKeycode;
                     // With the picker's own Shift on, a key that shows its shifted symbol binds it
                     // (Shift plus the key), so what the key shows is what it binds.
-                    const bindShifted = pickerShift && !altGr && shiftKey !== defaultKey && !isStructuralToken(defaultKey) ? pickerShift : false;
+                    const bindShifted = pickerShift && !altGr && shiftKey !== defaultKey && !defaultKey.startsWith("{") ? pickerShift : false;
 
                     // To get correct QMK keycode for display/icon lookup, we resolve the visual key
                     // key is "ç" or "a" or "{shift}"
@@ -196,7 +194,7 @@ const QwertyKeyboard: FunctionComponent<IProps> = ({ onKeyPress: onKeyPressCallb
                     const dimmed = (altGr && !typesAltGr && defaultKey !== "{altright}") || (isShiftActive && shiftTypesNothing);
                     if (dimmed && keycode.startsWith("RALT(")) keycode = keycode.slice(5, -1);
 
-                    const displayLabel = tokenText(visualKey);
+                    const displayLabel = KEY_DISPLAY_OVERRIDES[visualKey] || visualKey.replace("{", "").replace("}", "");
                     const width = getKeyWidth(defaultKey); // Use default key for width lookup to be consistent
                     const keyContents = keyboard ? getKeyContents(keyboard, keycode) : undefined;
 
@@ -242,7 +240,7 @@ const QwertyKeyboard: FunctionComponent<IProps> = ({ onKeyPress: onKeyPressCallb
                         <select
                             className="border rounded text-[10px] text-slate-500 dark:text-neutral-400 py-0.5 px-1 border-gray-200 dark:border-neutral-500 bg-gray-50 dark:bg-neutral-800/60 !outline-none focus:border-gray-300 dark:focus:border-neutral-400 cursor-pointer"
                             value={keyLegendsChoice}
-                            onChange={(e) => chooseKeyLegends(e.target.value)}
+                            onChange={(e) => setInternationalLayout(e.target.value)}
                             title="Keyboard layout"
                         >
                             {keyLegendsOptions(keyLegendsChoice, internationalLayout, true).map((kb) => (<option key={kb.value} value={kb.value}>{kb.label}</option>))}
@@ -253,7 +251,7 @@ const QwertyKeyboard: FunctionComponent<IProps> = ({ onKeyPress: onKeyPressCallb
                         <select
                             className="border rounded-md text-lg text-slate-600 dark:text-neutral-300 py-4 border-none !outline-none focus:border-none focus:outline-none cursor-pointer font-semibold"
                             value={keyLegendsChoice}
-                            onChange={(e) => chooseKeyLegends(e.target.value)}
+                            onChange={(e) => setInternationalLayout(e.target.value)}
                         >
                             {keyLegendsOptions(keyLegendsChoice, internationalLayout).map((kb) => (<option key={kb.value} value={kb.value}>{kb.label}</option>))}
                         </select>
