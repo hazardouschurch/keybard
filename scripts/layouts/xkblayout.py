@@ -82,35 +82,6 @@ def read_layout(layout, variant=""):
     return keys
 
 
-def all_layouts(lst="/usr/share/X11/xkb/rules/evdev.lst"):
-    """Every layout and variant evdev.lst names: [(layout, variant, description)]."""
-    out, section = [], None
-    for line in open(lst, encoding="utf-8"):
-        if line.startswith("!"):
-            section = line[1:].strip()
-            continue
-        if not line.strip():
-            continue
-        name, desc = line.strip().split(None, 1)
-        if section == "layout":
-            out.append((name, "", desc))
-        elif section == "variant":
-            layout, desc = desc.split(":", 1)
-            out.append((layout.strip(), name, desc.strip()))
-    return out
-
-
 if __name__ == "__main__":
-    if sys.argv[1] == "--all":
-        result = {}
-        for layout, variant, desc in all_layouts():
-            try:
-                keys = read_layout(layout, variant)
-            except SystemExit:
-                continue
-            xkb_id = f"{layout}({variant})" if variant else layout
-            result[xkb_id] = {"name": desc, "keys": {str(k): v for k, v in keys.items()}}
-        json.dump(result, sys.stdout, ensure_ascii=False)
-    else:
-        keys = read_layout(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else "")
-        json.dump({str(k): v for k, v in keys.items()}, sys.stdout, ensure_ascii=False)
+    keys = read_layout(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else "")
+    json.dump({str(k): v for k, v in keys.items()}, sys.stdout, ensure_ascii=False)
