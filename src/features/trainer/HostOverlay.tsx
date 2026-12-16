@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { OverlaySurface, type SurfaceKey } from './OverlaySurface';
 import { useHost } from './host';
 import { overlayLayoutFor } from '@/lib/autoLegends';
-import { drawableLayout, isOsLayoutId, loadOsLayouts, useOsLayoutsLoaded } from '@/lib/osLayouts';
 import { surfaceKeys } from './useSurfaceKeys';
 import { geometry, type Appearance } from './core';
 import { adaptKeys, keyPad, type Backdrop } from './adaptiveContrast';
@@ -13,17 +12,11 @@ export default function HostOverlay() {
     const { state } = useHost({ overlay: true });
     const [changed, setChanged] = useState<Set<number>>(new Set());
     const previous = useRef<SurfaceKey[]>([]);
-    // A generated layout's rows load on first use; until then the keys show US.
-    const osLayoutsReady = useOsLayoutsLoaded();
-    const wantedLayout = state ? overlayLayoutFor(state.config.layoutId, state.osLayout) : 'us';
-    useEffect(() => {
-        if (isOsLayoutId(wantedLayout) && !osLayoutsReady) loadOsLayouts().catch(() => { /* keys keep showing US */ });
-    }, [wantedLayout, osLayoutsReady]);
     const keys = useMemo(() => {
         if (!state?.valid || !state.board) return [];
-        try { return surfaceKeys(state.board, state.active, state.default ?? state.config.manualDefault, state.config.hands, drawableLayout(wantedLayout), state.modifiers, { shifted: state.config.shiftedLegends, altgr: state.config.altgrLegends }); }
+        try { return surfaceKeys(state.board, state.active, state.default ?? state.config.manualDefault, state.config.hands, overlayLayoutFor(state.config.layoutId, state.osLayout), state.modifiers, { shifted: state.config.shiftedLegends, altgr: state.config.altgrLegends }); }
         catch { return []; }
-    }, [state?.board, state?.valid, state?.active, state?.default, state?.config.manualDefault, state?.config.hands, wantedLayout, osLayoutsReady, state?.config.shiftedLegends, state?.config.altgrLegends, state?.modifiers?.shift, state?.modifiers?.capsLock, state?.modifiers?.altgr]);
+    }, [state?.board, state?.valid, state?.active, state?.default, state?.config.manualDefault, state?.config.hands, state?.config.layoutId, state?.osLayout?.available, state?.osLayout?.layoutId, state?.config.shiftedLegends, state?.config.altgrLegends, state?.modifiers?.shift, state?.modifiers?.capsLock, state?.modifiers?.altgr]);
     // Every key of the board, both hands: the pointing devices are placed among these,
     // so with one hand shown its device sits where it does with both.
     const boardKeys = useMemo(() => {

@@ -72,27 +72,3 @@ export function onPointingAutoMouseRequest(handler: () => void): () => void {
     window.addEventListener(AUTOMOUSE_EVENT, listener);
     return () => window.removeEventListener(AUTOMOUSE_EVENT, listener);
 }
-
-/**
- * Opening Settings' Key legends with its "More layouts…" list open (the "More…" choice of the selects
- * beside the key pickers). Held until the Key legends row mounts, like the requests above.
- */
-const MORE_LAYOUTS_EVENT = "keybard-more-layouts";
-let moreLayoutsPending = false;
-
-export function requestMoreLayouts(): void {
-    moreLayoutsPending = true;
-    window.dispatchEvent(new CustomEvent(MORE_LAYOUTS_EVENT));
-}
-
-export function takeMoreLayoutsRequest(): boolean {
-    const pending = moreLayoutsPending;
-    moreLayoutsPending = false;
-    return pending;
-}
-
-export function onMoreLayoutsRequest(handler: () => void): () => void {
-    const listener = () => { moreLayoutsPending = false; handler(); };
-    window.addEventListener(MORE_LAYOUTS_EVENT, listener);
-    return () => window.removeEventListener(MORE_LAYOUTS_EVENT, listener);
-}

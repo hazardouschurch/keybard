@@ -17,7 +17,7 @@
  * Letter keys that have one get base lower left and AltGr lower right. Where the key
  * has no room for them (bands, combo folds) it keeps the two-legend diagonal.
  */
-import { getLabelForKeycode, keycodeForToken, LAYOUTS, positionKeycode, tokenText, US_SHIFT_ALIASES } from "@/components/Keyboards/layouts";
+import { BUTTON_TO_KEYCODE_MAP, getLabelForKeycode, KEY_DISPLAY_OVERRIDES, LAYOUT_KEY_MAPS, LAYOUTS, positionKeycode, US_SHIFT_ALIASES } from "@/components/Keyboards/layouts";
 import type { KeyContent } from "@/types/keyboard.types";
 import { isMacOS } from "@/lib/platform";
 
@@ -60,7 +60,7 @@ export function wrapperHasShift(wrapper: string, modids?: number): boolean {
     return wrapper.includes("S") || /^(MEH|HYPR|ALL)(_T)?$/.test(wrapper);
 }
 
-const legendText = (token: string) => tokenText(token);
+const legendText = (token: string) => KEY_DISPLAY_OVERRIDES[token] || token.replace("{", "").replace("}", "");
 
 /**
  * A key's legends on this OS layout by position: the token for `code` in the layout's
@@ -71,12 +71,13 @@ const legendText = (token: string) => tokenText(token);
 export function positionalLegends(keycode: string, layoutId: string): (DualLegend & { shifted: string }) | null {
     const layout = LAYOUTS[layoutId] || LAYOUTS.us;
     const code = positionKeycode(layoutId, keycode);
+    const keyMap = LAYOUT_KEY_MAPS[layoutId] || {};
     for (let r = 0; r < layout.default.length; r++) {
         const tokens = layout.default[r].split(" ");
         const shiftTokens = (layout.shift[r] ?? "").split(" ");
         for (let i = 0; i < tokens.length; i++) {
             const token = tokens[i];
-            const mapped = keycodeForToken(layoutId, token);
+            const mapped = keyMap[token] || keyMap[token.toLowerCase()] || BUTTON_TO_KEYCODE_MAP[token] || BUTTON_TO_KEYCODE_MAP[token.toLowerCase()];
             if (mapped !== code) continue;
             // "{none}": Shift types nothing there (French Shift+²), so the key has no shifted legend.
             const shiftToken = shiftTokens[i] === NO_CHAR ? token : shiftTokens[i];

@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode, useMemo } from "react";
 import { ALTGR_LEGENDS_SETTING, DEFAULT_ALTGR_LEGENDS, DEFAULT_SHIFTED_LEGENDS, SHIFTED_LEGENDS_SETTING } from "@/lib/shiftedLegends";
 import { altgrLegendsFromSearch, keyLegendsFromSearch } from "@/lib/deepLinks";
-import { isKnownLayout, isOsLayoutId, layoutLabel, loadOsLayouts, osLayoutIdIgnoringCase, useOsLayoutsState } from "@/lib/osLayouts";
+import { LAYOUTS } from "@/components/Keyboards/layouts";
 import { DEFAULT_KEY_LEGENDS, INTERNATIONAL_SETTING, resolveKeyLegendsLayout } from "@/lib/keyLegendsSetting";
 import { AUTO_LAYOUT, detectBrowserLayout, resolveKeyLegends, useOverlayLayout, type BrowserLayout, type KeyLegendsStatus } from "@/lib/autoLegends";
 import { MAX_FINGER_CLUSTER_SQUEEZE_U } from "@/constants/keyboard-visuals";
@@ -67,9 +67,7 @@ export const LayoutSettingsProvider: React.FC<{ children: ReactNode }> = ({ chil
     // ?keyLegends=german opens with that Key legends layout (review links; not saved) until a layout is chosen.
     const layoutLink = useRef<string | null>((() => {
         const fromLink = typeof window === "undefined" ? null : keyLegendsFromSearch(window.location.search);
-        // Ids are lower case except some generated ones (xkb-de-T3): those are matched whatever the case.
-        const id = fromLink && (isKnownLayout(fromLink) ? fromLink : osLayoutIdIgnoringCase(fromLink));
-        return id || null;
+        return fromLink && LAYOUTS[fromLink] ? fromLink : null;
     })());
     const [keyLegendsChoice, setKeyLegendsChoice] = useState<string>(layoutLink.current ?? DEFAULT_KEY_LEGENDS);
     const [keyVariant, setKeyVariantState] = useState<KeyVariant>("default");
@@ -133,23 +131,8 @@ export const LayoutSettingsProvider: React.FC<{ children: ReactNode }> = ({ chil
             keyboard?.removeEventListener?.("layoutchange", read);
         };
     }, [following]);
-    // A generated layout's rows load on first use (osLayouts.ts); until they arrive the keys show US,
-    // and if they can't load Settings says so instead of naming a layout the keys don't show.
-    const osLayouts = useOsLayoutsState();
-    const resolvedLegends = useMemo(() => resolveKeyLegends(keyLegendsChoice, overlayLayout, browserLayout), [keyLegendsChoice, overlayLayout, browserLayout]);
-    const wantsOsLayout = isOsLayoutId(resolvedLegends.layoutId);
-    useEffect(() => {
-        if (wantsOsLayout && osLayouts === "idle") loadOsLayouts().catch(() => { /* osLayouts is "failed"; the status says so */ });
-    }, [wantsOsLayout, osLayouts]);
-    const keyLegendsStatus = useMemo<KeyLegendsStatus>(() => {
-        if (!wantsOsLayout || osLayouts === "loaded") return resolvedLegends;
-        const name = layoutLabel(resolvedLegends.layoutId);
-        const text = osLayouts === "failed"
-            ? `Keybard couldn't load the key legends for ${name}, so keys show English (US). Reload to try again.`
-            : `Loading the key legends for ${name}.`;
-        return { ...resolvedLegends, text };
-    }, [resolvedLegends, wantsOsLayout, osLayouts]);
-    const internationalLayout = wantsOsLayout && osLayouts !== "loaded" ? "us" : keyLegendsStatus.layoutId;
+    const keyLegendsStatus = useMemo(() => resolveKeyLegends(keyLegendsChoice, overlayLayout, browserLayout), [keyLegendsChoice, overlayLayout, browserLayout]);
+    const internationalLayout = keyLegendsStatus.layoutId;
     const showShiftedLegends = settings ? settings.getSetting(SHIFTED_LEGENDS_SETTING, DEFAULT_SHIFTED_LEGENDS) === true : DEFAULT_SHIFTED_LEGENDS;
 
     // ?altgrLegends=on|off decides AltGr Symbols for this load only (review links; not saved).
