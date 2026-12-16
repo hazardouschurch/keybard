@@ -21,7 +21,8 @@ def find_bash():
     """A bash that can run the Linux launcher here (not Windows' WSL stub, which can't see this Python)."""
     bash = shutil.which('bash')
     if not bash: return None
-    if sys.platform == 'win32' and 'system32' in bash.lower(): return None
+    # Windows' WSL stubs (System32 and the WindowsApps alias) can't see this Python or Windows paths.
+    if sys.platform == 'win32' and ('system32' in bash.lower() or 'windowsapps' in bash.lower()): return None
     return bash
 
 
