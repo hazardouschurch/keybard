@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { LAYOUTS, keycodeForToken, getLabelForKeycode } from "@/components/Keyboards/layouts";
 import { positionalLegends } from "@/lib/shiftedLegends";
 import { AUTO_LAYOUT_IDS, classifyLayoutMap, matchLayoutMap, overlayLayoutFor, resolveKeyLegends } from "@/lib/autoLegends";
-import { KEY_LEGENDS_ITEMS, keyLegendsOptions } from "@/lib/keyLegendsSetting";
+import { KEY_LEGENDS_ITEMS, keyLegendsOptions, MORE_LAYOUTS, shortLayoutLabel } from "@/lib/keyLegendsSetting";
+import { isOsLayoutId, OS_LAYOUT_ITEMS } from "@/lib/osLayouts";
 
 /**
  * What a browser on Windows reports for each key with no modifier (navigator.keyboard.getLayoutMap),
@@ -127,12 +128,33 @@ describe("the Key legends list order", () => {
         expect(compact.map((o) => o.label).slice(0, 3)).toEqual(["AUTO", "US", "UK"]);
         expect(compact.find((o) => o.value === "swedish")?.label).toBe("SV/FI");
         expect(compact.find((o) => o.value === "us_intl")?.label).toBe("US-INTL");
-        for (const o of compact) expect(o.label).not.toMatch(/_/);
+        for (const o of compact) expect(o.label).not.toMatch(/_|^WIN-|^XKB-/);
+        expect(compact.at(-1)?.label).toBe("MORE…");
+    });
+
+    it("compact names of generated layouts keep their variant", () => {
+        const short = (label: string) => shortLayoutLabel(OS_LAYOUT_ITEMS.find((i) => i.label === label)!.value);
+        expect(short("English (Dvorak)")).toBe("EN DVORAK");
+        expect(short("English (Colemak)")).toBe("EN COLEMAK");
+        expect(short("German (Neo 2)")).toBe("DE NEO 2");
+        expect(short("Turkish Q")).toBe("TR Q");
+        expect(short("English (UK, Colemak)")).toBe("EN UK COLEMAK");
+        expect(short("English (Dvorak, intl., with dead keys)")).toBe("EN DVORAK INT…");
+        for (const { value } of OS_LAYOUT_ITEMS) expect(shortLayoutLabel(value).length).toBeLessThanOrEqual(14);
+        // A Linux layout named like a Windows one stays apart from it, and from the hand-written one.
+        expect(shortLayoutLabel("xkb-de")).toBe("DE LINUX");
+        // Whatever the current choice, no two entries of a compact select share a short name.
+        for (const { value } of OS_LAYOUT_ITEMS) {
+            const labels = keyLegendsOptions(value, value, true).map((o) => o.label);
+            expect(new Set(labels).size, `${value}: ${labels.join(", ")}`).toBe(labels.length);
+        }
+        for (const id of ["xkb-dk", "xkb-fr", "xkb-ara"]) expect(shortLayoutLabel(id)).toMatch(/ LINUX$/);
     });
 
     it("the selects beside the key pickers use the same order", () => {
         const values = keyLegendsOptions("auto", "swedish").map((o) => o.value);
-        expect(values).toEqual(KEY_LEGENDS_ITEMS.map((i) => i.value));
+        expect(values).toEqual(KEY_LEGENDS_ITEMS.filter((i) => !isOsLayoutId(i.value)).map((i) => i.value).concat(MORE_LAYOUTS));
+        expect(keyLegendsOptions("auto", "swedish").at(-1)?.label).toBe("More…");
         expect(keyLegendsOptions("auto", "swedish")[0].label).toBe("Automatic: Swedish / Finnish");
     });
 });

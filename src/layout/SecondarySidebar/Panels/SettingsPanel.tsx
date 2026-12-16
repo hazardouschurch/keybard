@@ -1,5 +1,7 @@
 import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { INTERNATIONAL_SETTING, keyLegendsItems } from "@/lib/keyLegendsSetting";
+import { INTERNATIONAL_SETTING, keyLegendsItems, MORE_LAYOUTS } from "@/lib/keyLegendsSetting";
+import MoreLayouts from "./settings/MoreLayouts";
+import { onMoreLayoutsRequest, takeMoreLayoutsRequest } from "./settings/anchor";
 import { openTrackballSensor } from "@/components/trackball-sensor/trackball-open";
 import { ChevronDown, Search, X } from "lucide-react";
 import ExportDialog from "@/components/ExportDialog";
@@ -157,6 +159,19 @@ const SettingsPanel = () => {
         return onSettingsSectionRequest((id) => scrollToSection(id));
     }, []);
 
+    // Key legends' "More layouts…" list: opened from its select, or from "More…" beside the key pickers.
+    const [moreLayoutsOpen, setMoreLayoutsOpen] = useState(false);
+    const keyLegendsRowRef = useRef<HTMLDivElement>(null);
+    // Choosing, Escape or Close returns focus to the Key legends select.
+    const closeMoreLayouts = useCallback(() => {
+        setMoreLayoutsOpen(false);
+        requestAnimationFrame(() => keyLegendsRowRef.current?.querySelector("select")?.focus());
+    }, []);
+    useEffect(() => {
+        if (takeMoreLayoutsRequest()) setMoreLayoutsOpen(true);
+        return onMoreLayoutsRequest(() => setMoreLayoutsOpen(true));
+    }, []);
+
     const runAction = (action: string) => {
         if (action === "import-settings") fileInputRef.current?.click();
         else if (action === "export-settings") setIsExportOpen(true);
@@ -202,17 +217,28 @@ const SettingsPanel = () => {
             const status = keyLegendsStatus?.text;
             const own = row.description ?? definition.description;
             return (
-                <SettingRow
-                    key={row.setting}
-                    definition={{ ...definition, items: keyLegendsItems(keyLegendsChoice) }}
-                    label={label}
-                    description={status || own}
-                    note={status ? own : undefined}
-                    value={keyLegendsChoice}
-                    onChange={(value) => setInternationalLayout(String(value))}
-                    onAction={runAction}
-                    highlight={highlight}
-                />
+                <div key={row.setting} ref={keyLegendsRowRef}>
+                    <SettingRow
+                        definition={{ ...definition, items: keyLegendsItems(keyLegendsChoice) }}
+                        label={label}
+                        description={status || own}
+                        note={status ? own : undefined}
+                        value={keyLegendsChoice}
+                        onChange={(value) => {
+                            if (value === MORE_LAYOUTS) setMoreLayoutsOpen(true);
+                            else setInternationalLayout(String(value));
+                        }}
+                        onAction={runAction}
+                        highlight={highlight}
+                    />
+                    {moreLayoutsOpen && (
+                        <MoreLayouts
+                            value={keyLegendsChoice}
+                            onChoose={(id) => { setInternationalLayout(id); closeMoreLayouts(); }}
+                            onClose={closeMoreLayouts}
+                        />
+                    )}
+                </div>
             );
         }
         return (

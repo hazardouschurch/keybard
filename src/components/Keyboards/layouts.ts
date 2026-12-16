@@ -668,7 +668,7 @@ export const getLabelForKeycode = (keycode: string, layoutId: string): string | 
             if (!token || keycodeForToken(layoutId, token) !== targetKeycode) continue;
             // "{none}": Shift types nothing there (French Shift+²); the key keeps its own legend.
             const shown = isShifted && shifts[i] && shifts[i] !== "{none}" ? shifts[i] : token;
-            return KEY_DISPLAY_OVERRIDES[shown] || shown.replace("{", "").replace("}", "");
+            return tokenText(shown);
         }
     }
 
@@ -703,6 +703,8 @@ export const getLabelForKeycode = (keycode: string, layoutId: string): string | 
  * (its position), never from the shifted character it shows.
  */
 export function keycodeForToken(layoutId: string, token: string): string {
+    const placed = POSITION_TOKEN.exec(token);
+    if (placed) return placed[1];
     const map = LAYOUT_KEY_MAPS[layoutId] || {};
     return map[token] || map[token.toLowerCase()] || BUTTON_TO_KEYCODE_MAP[token] || BUTTON_TO_KEYCODE_MAP[token.toLowerCase()] || token;
 }
@@ -712,6 +714,24 @@ LAYOUT_KEY_MAPS.fr_mac = LAYOUT_KEY_MAPS.french;
 LAYOUT_KEY_MAPS.es_latam = LAYOUT_KEY_MAPS.spanish;
 LAYOUT_KEY_MAPS.ukrainian = LAYOUT_KEY_MAPS.russian;
 LAYOUT_KEY_MAPS.pt = LAYOUT_KEY_MAPS.br;
+
+/**
+ * A key named by its position: "{@KC_X:shown}". Generated layouts use it where a key types nothing
+ * unshifted ("{@KC_X:}") or the same character as another key, so each token still names one key.
+ */
+const POSITION_TOKEN = /^\{@(KC_[A-Z0-9_]+):(.*)\}$/u;
+
+/** A structural token ("{tab}", "{none}"), not a key that types a character ("{cedilla}" and position tokens type one). */
+export function isStructuralToken(token: string): boolean {
+    return token.startsWith("{") && token !== "{" && token !== "{cedilla}" && !POSITION_TOKEN.test(token);
+}
+
+/** What a row token shows: a position token's character, or the token without its braces ("{tab}" is "tab"). */
+export function tokenText(token: string): string {
+    const placed = POSITION_TOKEN.exec(token);
+    if (placed) return placed[2];
+    return KEY_DISPLAY_OVERRIDES[token] || token.replace("{", "").replace("}", "");
+}
 
 const POSITION_ROWS = [
     ["KC_GRAVE", "KC_1", "KC_2", "KC_3", "KC_4", "KC_5", "KC_6", "KC_7", "KC_8", "KC_9", "KC_0", "KC_MINUS", "KC_EQUAL"],
@@ -728,7 +748,7 @@ const POSITION_ROWS = [
  */
 export function positionalKeyMap(layout: LayoutDefinition): Record<string, string> {
     const map: Record<string, string> = {};
-    const isKey = (t: string | undefined) => !!t && (t === "{cedilla}" || !/^\{.+\}$/.test(t));
+    const isKey = (t: string | undefined) => !!t && !isStructuralToken(t);
     const codesFor = (r: number, n: number) => {
         const base = POSITION_ROWS[r - 1];
         if (r === 2 && n === 13) return [...base, "KC_BSLASH"];
@@ -768,7 +788,7 @@ export function positionKeycode(layoutId: string, code: string): string {
     const kc = SHORT_NAMES[code] ?? code;
     if (kc !== "KC_BSLASH" && kc !== "KC_NONUS_HASH") return kc;
     const layout = LAYOUTS[layoutId] || LAYOUTS.us;
-    const drawn = new Set(layout.default.flatMap((row) => row.split(" ")).filter((t) => t && !/^\{.+\}$/.test(t)).map((t) => keycodeForToken(layoutId, t)));
+    const drawn = new Set(layout.default.flatMap((row) => row.split(" ")).filter((t) => t && !isStructuralToken(t)).map((t) => keycodeForToken(layoutId, t)));
     if (drawn.has(kc)) return kc;
     const other = kc === "KC_BSLASH" ? "KC_NONUS_HASH" : "KC_BSLASH";
     return drawn.has(other) ? other : kc;

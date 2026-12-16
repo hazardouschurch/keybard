@@ -18,9 +18,9 @@ describe("Key legends: Automatic resolves to a layout", () => {
     });
 
     it("a layout Keybard has no legends for shows US and names it", () => {
-        const s = resolveKeyLegends("auto", { available: true, layoutId: null, name: "Japanese", id: "00000411" });
+        const s = resolveKeyLegends("auto", { available: true, layoutId: null, name: "Made-up layout", id: "0000FFFF" });
         expect(s).toMatchObject({ layoutId: "us", source: "overlay" });
-        expect(s.text).toBe("Keybard has no key legends for Japanese yet, so keys show English (US).");
+        expect(s.text).toBe("Keybard has no key legends for Made-up layout yet, so keys show English (US).");
         expect(resolveKeyLegends("auto", { available: true, layoutId: null }).text).toMatch(/your computer's keyboard layout yet/);
         // Arabic has a map but its Shift row isn't verified: Automatic never picks it.
         expect(resolveKeyLegends("auto", { available: true, layoutId: "arabic" }).layoutId).toBe("us");
@@ -88,8 +88,8 @@ describe("the browser's keyboard map", () => {
 
     it("on a Mac, trusts only an exact match", () => {
         expect(matchLayoutMap(mapFor("german"), true)).toBe("german");
-        expect(matchLayoutMap(mapFor("german", { Backquote: "̂" }), true)).toEqual({ unsure: ["german"] });
-        expect(matchLayoutMap(mapFor("german", { Backquote: "̂" }), false)).toBe("german");
+        expect(matchLayoutMap(mapFor("german", { Backquote: "°" }), true)).toEqual({ unsure: ["german"] });
+        expect(matchLayoutMap(mapFor("german", { Backquote: "°" }), false)).toBe("german");
         expect(resolveKeyLegends("auto", undefined, { unsure: ["german"] }).text).toBe("Keybard can't be sure your computer uses German, so keys show English (US). Choose your layout to change that.");
         // A layout chosen by hand is unaffected.
         expect(resolveKeyLegends("german", undefined, { unsure: ["us", "uk"] })).toMatchObject({ layoutId: "german", source: "chosen" });
