@@ -4,6 +4,20 @@ Keybard Overlay shows your Svalboard layout as a transparent overlay on your des
 
 This release is a portable ZIP for 64-bit Windows 10 and 11, not a signed installer, and a test build for Linux.
 
+## New in x4.6.12
+
+Goes with Svalboard firmware x4.6.12, and bundles the Keybard that next.keybard.svalboard.com now runs:
+
+- **Leader editing:** clearing a key in a sequence closes the gap, so the entry keeps working.
+- **Leader imports:** leftover empty entries are turned off, a timeout of 0 becomes the 1-second default, and a timeout over 5 seconds is held at 5.
+- **Sniper and Boost pills:** right as soon as the Overlay shows again after being hidden.
+- **GNOME on Linux:** `keybard-overlay --install-gnome-extension` works, and the Overlay's memory no longer grows while App Layers is off.
+- **GNOME on Linux:** only the Keybard extension can tell the Overlay which window is in front.
+- **Support reports:** `--diagnose` shows the right AT-SPI state.
+- **Key legends, Swedish / Finnish and Norwegian:** new choices, and Automatic picks them.
+- **Key legends, more layouts:** every Windows and Linux keyboard layout is under "More layouts…".
+- **Key legends list:** sorted A–Z after English (US) and English (UK).
+
 ## New in x4.6.11
 
 Goes with Svalboard firmware x4.6.11, and bundles the Keybard that next.keybard.svalboard.com now runs:
