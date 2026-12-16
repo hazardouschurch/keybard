@@ -11,8 +11,12 @@ import unittest
 from unittest import mock
 
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
-from keybard_host import diagnose, foreground, gnome
-from keybard_host import __main__ as main
+try:
+    from keybard_host import diagnose, foreground, gnome
+    from keybard_host import __main__ as main
+except ModuleNotFoundError as e:  # the release packaging job has no Qt; the overlay-host job runs these
+    if not (e.name or '').startswith('PySide6'): raise
+    raise unittest.SkipTest('Requires Qt: keybard_host imports PySide6')
 
 LAUNCHER = Path(__file__).resolve().parents[1] / 'packaging' / 'linux' / 'keybard-overlay'
 
