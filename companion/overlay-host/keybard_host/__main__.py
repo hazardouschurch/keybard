@@ -698,6 +698,11 @@ class Host(QObject):
         self.show_action = QAction('Show overlay', menu, checkable=True, checked=True)
         self.show_action.triggered.connect(lambda value: self.command(dict(op='show', value=value)))
         menu.addAction(self.show_action)
+        # Where a tray exists, closing the strip hides it rather than quitting (the tray is the
+        # way back); where it doesn't, closing quits. This brings a closed strip back.
+        self.show_controls_action = QAction('Show controls strip', menu)
+        self.show_controls_action.triggered.connect(self.show_controls_strip)
+        menu.addAction(self.show_controls_action)
         menu.addSeparator()
         self.add_settings(menu)
         menu.addAction(self.controls.capitals); menu.addAction(self.controls.adaptive)
@@ -1083,6 +1088,12 @@ class Host(QObject):
         self.size_surface()
         area = (self.surface.screen() or self.app.primaryScreen()).availableGeometry()
         self.surface.move(area.x() + (area.width() - self.surface.width()) // 2, area.bottom() - self.surface.height() - 25)
+
+    def show_controls_strip(self):
+        """Bring back a controls strip that was hidden by closing it: on a desktop with a tray,
+        closing hides rather than quits (the tray is the way back), and this is that way back."""
+        self.controls.show()
+        self.controls.reposition()
 
     # The reader class for each board; tests swap in a fake.
     Worker = DeviceWorker

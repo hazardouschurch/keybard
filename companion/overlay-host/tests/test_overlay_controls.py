@@ -166,6 +166,17 @@ class OverlayControlsTest(unittest.TestCase):
         self.assertFalse(controls2.isVisible())
         controls2.deleteLater()
 
+    def test_the_tray_brings_back_a_closed_controls_strip(self):
+        # Where a tray exists, closing the strip hides it; the tray's Show controls strip
+        # is the way back.
+        from keybard_host.__main__ import Host
+        self.surface.show(); self.controls.show(); self.app.processEvents()
+        self.controls.close(); self.app.processEvents()
+        self.assertFalse(self.controls.isVisible())
+        Host.show_controls_strip(SimpleNamespace(controls=self.controls))
+        self.app.processEvents()
+        self.assertTrue(self.controls.isVisible())
+
     def test_strip_center_y_sits_between_finger_and_thumb_clusters(self):
         # The board's keys in key units: fingers 0..4.5, thumbs 5.5..7.5, x 0..25 - a
         # 1008x308 surface maps the page's viewBox 1:1, so the band's center (5.0u) is at y=200.
