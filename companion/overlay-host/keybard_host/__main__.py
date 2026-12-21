@@ -500,11 +500,13 @@ STRIP_POSITION_NAMES = {'Top left': 'topleft', 'Top right': 'topright', 'Center'
 
 class OverlayControls(QWidget):
     """A separate input window: the handle moves the overlay while the keyboard passes clicks through."""
-    def __init__(self, surface, open_controls, get_scale=lambda: 100, set_scale=lambda scale, final: None, get_position=lambda: 'topright', get_center_y=lambda: None, set_capitals=lambda value: None, set_adaptive=lambda value: None, place=lambda: None, reload=lambda: None, add_settings=lambda menu: None, quit=lambda: None):
+    def __init__(self, surface, open_controls, get_scale=lambda: 100, set_scale=lambda scale, final: None, get_position=lambda: 'topright', get_center_y=lambda: None, set_capitals=lambda value: None, set_adaptive=lambda value: None, place=lambda: None, reload=lambda: None, add_settings=lambda menu: None, quit=lambda: None, quit_on_close=False):
         super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus)
         self.surface = surface
         self.get_position = get_position
         self.get_center_y = get_center_y
+        self.quit = quit
+        self.quit_on_close = quit_on_close
         self.setWindowTitle('Keybard · Overlay controls')
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         prepare_overlay_window(self)
@@ -560,6 +562,16 @@ class OverlayControls(QWidget):
         label = 'Expand overlay' if value else 'Collapse overlay'
         self.collapser.setIcon(overlay_control_icon('expand' if value else 'collapse'))
         self.collapser.setToolTip(label); self.collapser.setAccessibleName(label)
+
+    def closeEvent(self, event):
+        super().closeEvent(event)
+        # Desktops without a tray (Wayland/Hyprland) have no other way to reach the Host, so
+        # closing the strip is how you quit: without this the overlay keeps running with its
+        # only interactive window hidden. Where a tray can bring the strip back, closing it
+        # just hides it, as before.
+        if self.quit_on_close:
+            self.quit()
+        event.accept()
 
     def showEvent(self, event):
         super().showEvent(event)
@@ -657,7 +669,9 @@ class Host(QObject):
         self.controls = OverlayControls(self.surface, self.open_controls,
             lambda: self.state.config['scale'], self.resize_overlay,
             lambda: self.state.config['stripPosition'], self.strip_center_y, self.set_capitals, self.set_adaptive,
-            self.place, lambda: self.command(dict(op='reload')), self.add_settings, self.app.quit)
+            self.place, lambda: self.command(dict(op='reload')), self.add_settings, self.app.quit,
+            # Without a tray the strip is the only way in; closing it must end the Host.
+            quit_on_close=not QSystemTrayIcon.isSystemTrayAvailable())
         self.controls.capitals.setChecked(self.state.config['capitalAlphas'])
         self.controls.adaptive.setChecked(self.state.config['adaptiveContrast'])
         # Expanding shows the overlay's adapted colors at once rather than at the next sample.

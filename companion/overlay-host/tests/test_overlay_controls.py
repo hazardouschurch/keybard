@@ -150,6 +150,22 @@ class OverlayControlsTest(unittest.TestCase):
         self.assertEqual(saved, [('stripPosition', 'center')])
         self.assertEqual(moved, [1])
 
+    def test_closing_the_strip_quits_the_host_where_no_tray_can_rescue_it(self):
+        # Tray-less desktops (Wayland/Hyprland): the strip is the only way in, so closing it
+        # must end the Host. Where a tray can bring the strip back, closing just hides it.
+        quits = []
+        controls = OverlayControls(self.surface, lambda: None, quit=lambda: quits.append(1), quit_on_close=True)
+        controls.show(); self.app.processEvents()
+        controls.close(); self.app.processEvents()
+        self.assertEqual(quits, [1])
+        quits.clear()
+        controls2 = OverlayControls(self.surface, lambda: None, quit=lambda: quits.append(1), quit_on_close=False)
+        controls2.show(); self.app.processEvents()
+        controls2.close(); self.app.processEvents()
+        self.assertEqual(quits, [])
+        self.assertFalse(controls2.isVisible())
+        controls2.deleteLater()
+
     def test_strip_center_y_sits_between_finger_and_thumb_clusters(self):
         # The board's keys in key units: fingers 0..4.5, thumbs 5.5..7.5, x 0..25 - a
         # 1008x308 surface maps the page's viewBox 1:1, so the band's center (5.0u) is at y=200.
