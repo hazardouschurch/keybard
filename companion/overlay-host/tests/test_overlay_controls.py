@@ -99,7 +99,7 @@ class OverlayControlsTest(unittest.TestCase):
         home = self.controls.pos()
         self.assertEqual(home, QPoint(200 + 400 - self.controls.width(), 300 - self.controls.height() - 4))
         self.controls.move(20, 20); self.app.processEvents()
-        Host.keep_overlay(SimpleNamespace(surface=self.surface, controls=self.controls, keep_same_workspace=lambda: None))
+        Host.keep_overlay(SimpleNamespace(surface=self.surface, controls=self.controls, keep_hyprland_anchor=lambda: None, keep_same_workspace=lambda: None))
         self.app.processEvents()
         self.assertEqual(self.controls.pos(), home)
         self.assertFalse(self.controls.keep_anchored())   # in place: nothing to do
@@ -112,6 +112,33 @@ class OverlayControlsTest(unittest.TestCase):
         self.controls.move(50, 60); self.app.processEvents()
         self.assertFalse(self.controls.keep_anchored())
         self.assertEqual(self.controls.pos(), QPoint(50, 60))
+
+    def test_strip_position_choices_anchor_the_controls(self):
+        # The strip sits at the overlay's corner or, in the center position, on its bottom row
+        # of keys (centerline in line with that row, 90% down the window).
+        self.surface.show(); self.controls.show()
+        self.surface.resize(400, 200); self.surface.move(200, 300); self.app.processEvents()
+        w, h = self.controls.width(), self.controls.height()
+        expected = {
+            'topleft': (200, 300 - h - 4),
+            'topright': (200 + 400 - w, 300 - h - 4),
+            'bottomleft': (200, 300 + 200 + 4),
+            'bottomright': (200 + 400 - w, 300 + 200 + 4),
+            'center': (200 + 400 // 2 - w // 2, 300 + int(200 * 0.9) - h // 2),
+        }
+        for position, (x, y) in expected.items():
+            self.controls.get_position = lambda p=position: p
+            self.controls.reposition(); self.app.processEvents()
+            self.assertEqual(self.controls.pos(), QPoint(x, y), position)
+
+    def test_strip_position_choice_is_saved_and_applied(self):
+        from keybard_host.__main__ import Host
+        saved, moved = [], []
+        host = SimpleNamespace(set_flag=lambda name, value: saved.append((name, value)),
+            controls=SimpleNamespace(reposition=lambda: moved.append(1)))
+        Host.set_strip_position(host, 'Center')
+        self.assertEqual(saved, [('stripPosition', 'center')])
+        self.assertEqual(moved, [1])
 
     def test_controls_stay_on_screen_when_the_overlay_is_stranded_below_it(self):
         # A display change can leave the overlay below every screen: its controls stay reachable.
@@ -193,13 +220,19 @@ class OverlayControlsTest(unittest.TestCase):
         self.assertIsNone(host._ws_seen)
 
     def test_hyprland_workspaces_parses_the_probe(self):
-        from keybard_host.__main__ import hyprland_workspaces
+        from keybard_host.__main__ import hyprland_workspaces, hyprland_positions
         import keybard_host.__main__ as m
         probe = Path(tempfile.gettempdir()) / f'keybard-host-ws-{os.environ["HYPRLAND_INSTANCE_SIGNATURE"]}'
-        probe.write_text('Mon A:2\nMon A:3', encoding='ascii')
+        # One line per window, overlay first: '<workspace> <x> <y>'; a hidden window is '-'.
+        probe.write_text('Mon A:2 100 200\nMon A:3 140 200', encoding='ascii')
         class R: returncode = 0
         with patch.object(m.subprocess, 'run', return_value=R):
             self.assertEqual(hyprland_workspaces(), ('Mon A:2', 'Mon A:3'))
+            self.assertEqual(hyprland_positions(), ((100, 200), (140, 200)))
+        probe.write_text('-\nMon A:3 140 200', encoding='ascii')
+        with patch.object(m.subprocess, 'run', return_value=R):
+            self.assertEqual(hyprland_workspaces(), ('', 'Mon A:3'))
+            self.assertIsNone(hyprland_positions())
         probe.write_text('only-one-line', encoding='ascii')
         with patch.object(m.subprocess, 'run', return_value=R):
             self.assertIsNone(hyprland_workspaces())
@@ -208,6 +241,34 @@ class OverlayControlsTest(unittest.TestCase):
         class E: returncode = 1
         with patch.object(m.subprocess, 'run', return_value=E):
             self.assertIsNone(hyprland_workspaces())
+
+    def test_keep_hyprland_anchor_nudges_a_detached_strip(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+        from keybard_host.__main__ import Host
+        def host_for(overlay_at, strip_at, collapsed=False):
+            # Surface at Qt (100, 0) with 400x200; the topright anchor puts the 136x24 strip
+            # at (364, -28): the expected offset from the overlay is (264, -28).
+            return SimpleNamespace(controls=SimpleNamespace(collapsed=collapsed, anchor=lambda: QPoint(364, -28)),
+                surface=SimpleNamespace(x=lambda: 100, y=lambda: 0))
+        with patch('keybard_host.__main__.hyprland_enabled', return_value=True), \
+             patch('keybard_host.__main__.hyprland_positions', return_value=((100, 0), (364, -28))), \
+             patch('keybard_host.__main__.hyprland_nudge', return_value=True) as nudge:
+            Host.keep_hyprland_anchor(host_for(None, None))
+            self.assertEqual(nudge.call_args, None)   # already anchored: left alone
+            Host.keep_hyprland_anchor(host_for(None, None, collapsed=True))
+            self.assertEqual(nudge.call_args, None)   # collapsed: the controls lead
+        with patch('keybard_host.__main__.hyprland_enabled', return_value=True), \
+             patch('keybard_host.__main__.hyprland_positions', return_value=None), \
+             patch('keybard_host.__main__.hyprland_nudge', return_value=True) as nudge:
+            Host.keep_hyprland_anchor(host_for(None, None))
+            self.assertEqual(nudge.call_args, None)   # Hyprland unreadable: stay put
+        with patch('keybard_host.__main__.hyprland_enabled', return_value=True), \
+             patch('keybard_host.__main__.hyprland_positions', return_value=((100, 0), (500, 200))), \
+             patch('keybard_host.__main__.hyprland_nudge', return_value=True) as nudge:
+            Host.keep_hyprland_anchor(host_for(None, None))
+            # Actual offset (400, 200); nudge the strip by the difference, leaving the overlay.
+            self.assertEqual(nudge.call_args, (('controls$', -136, -228), {}))
 
     def test_layer_changes_publish_immediately_without_an_http_poll(self):
         from types import SimpleNamespace

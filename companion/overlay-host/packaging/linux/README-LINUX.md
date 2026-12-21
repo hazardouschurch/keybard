@@ -68,6 +68,7 @@ To quit, choose **Quit** in the tray menu, or **Quit** in the ⋯ menu of the co
 ## 3. Using it
 
 - **Place it:** drag the move grip on the controls strip (the row of buttons above the overlay). **Size it:** drag the resize grip next to it. **Collapse it:** the button beside the grips.
+- **Where the strip sits:** the ⋯ menu's **Strip position** chooses top left, top right (the default), center, bottom left or bottom right relative to the overlay. Center sits on the overlay's bottom row of keys, with the strip's centerline in line with that row. The choice is saved with the other settings.
 - Clicks anywhere else on the overlay, keys included, pass through to the window underneath.
 - **Hyprland only:** the pass-through needs one line in the Hyprland config, because Hyprland ignores the input region the overlay uses for it (hyprwm/Hyprland#11834):
 
