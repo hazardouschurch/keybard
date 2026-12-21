@@ -500,10 +500,11 @@ STRIP_POSITION_NAMES = {'Top left': 'topleft', 'Top right': 'topright', 'Center'
 
 class OverlayControls(QWidget):
     """A separate input window: the handle moves the overlay while the keyboard passes clicks through."""
-    def __init__(self, surface, open_controls, get_scale=lambda: 100, set_scale=lambda scale, final: None, get_position=lambda: 'topright', set_capitals=lambda value: None, set_adaptive=lambda value: None, place=lambda: None, reload=lambda: None, add_settings=lambda menu: None, quit=lambda: None):
+    def __init__(self, surface, open_controls, get_scale=lambda: 100, set_scale=lambda scale, final: None, get_position=lambda: 'topright', get_center_y=lambda: None, set_capitals=lambda value: None, set_adaptive=lambda value: None, place=lambda: None, reload=lambda: None, add_settings=lambda menu: None, quit=lambda: None):
         super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus)
         self.surface = surface
         self.get_position = get_position
+        self.get_center_y = get_center_y
         self.setWindowTitle('Keybard · Overlay controls')
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         prepare_overlay_window(self)
@@ -573,8 +574,8 @@ class OverlayControls(QWidget):
 
     def anchor(self):
         """Where the controls belong: at the overlay's chosen position, kept on its screen.
-        Center sits on the overlay's bottom row of keys, its centerline in line with that row
-        (90% down the window: the last key row of an eight-row board)."""
+        Center sits in the open band between the board's finger and thumb clusters (get_center_y),
+        so it does not cover keys; without a board it falls back to a low center."""
         screen = self.surface.screen() or QApplication.primaryScreen()
         if screen is None: return self.pos()  # displays mid-change: stay put until one is back
         area = screen.availableGeometry()
@@ -582,7 +583,10 @@ class OverlayControls(QWidget):
         if position == 'topleft': x, y = s.x(), s.y() - self.height() - 4
         elif position == 'bottomright': x, y = s.x() + s.width() - self.width(), s.y() + s.height() + 4
         elif position == 'bottomleft': x, y = s.x(), s.y() + s.height() + 4
-        elif position == 'center': x, y = s.x() + s.width() // 2 - self.width() // 2, s.y() + int(s.height() * 0.9) - self.height() // 2
+        elif position == 'center':
+            center = self.get_center_y()
+            if center is None: center = s.y() + s.height() * 0.7
+            x, y = s.x() + s.width() // 2 - self.width() // 2, center - self.height() // 2
         else: x, y = s.x() + s.width() - self.width(), s.y() - self.height() - 4   # topright
         return QPoint(max(area.left(), min(x, area.right() - self.width() + 1)),
                       max(area.top(), min(y, area.bottom() - self.height() + 1)))
@@ -652,7 +656,7 @@ class Host(QObject):
         self.build_settings_menus()
         self.controls = OverlayControls(self.surface, self.open_controls,
             lambda: self.state.config['scale'], self.resize_overlay,
-            lambda: self.state.config['stripPosition'], self.set_capitals, self.set_adaptive,
+            lambda: self.state.config['stripPosition'], self.strip_center_y, self.set_capitals, self.set_adaptive,
             self.place, lambda: self.command(dict(op='reload')), self.add_settings, self.app.quit)
         self.controls.capitals.setChecked(self.state.config['capitalAlphas'])
         self.controls.adaptive.setChecked(self.state.config['adaptiveContrast'])
@@ -944,6 +948,30 @@ class Host(QObject):
     def set_strip_position(self, name):
         self.set_flag('stripPosition', STRIP_POSITION_NAMES[name])
         self.controls.reposition()
+
+    def strip_center_y(self):
+        """The overlay's y where a centered strip can sit in the open band between the board's
+        finger cluster and its thumb cluster, without covering keys. None when the board is
+        unknown or all its keys sit on one side of the split, in which case the anchor falls
+        back to a fixed low center. Keybard's own split: the thumb cluster is layout.y >= 5.
+        The page's viewBox (OverlaySurface.tsx) is -4 -4 (w*40+8) (h*40+8) over the keys in
+        view, meet-centered, so the band's center maps through the same scale and padding."""
+        board = self.state.board
+        layout = list(board['keylayout'].values()) if board else []
+        if not layout: return None
+        hands = self.state.config['hands']
+        if hands != 'Both': layout = [k for k in layout if (k['row'] < 5) == (hands == 'Left')]
+        if not layout: return None
+        finger = [k for k in layout if k['y'] < 5]
+        thumb = [k for k in layout if k['y'] >= 5]
+        if not finger or not thumb: return None
+        s = self.surface
+        view_w = (max(k['x'] + k['w'] for k in layout) - min(k['x'] for k in layout)) * 40 + 8
+        view_h = (max(k['y'] + k['h'] for k in layout) - min(k['y'] for k in layout)) * 40 + 8
+        scale = min(s.width() / view_w, s.height() / view_h)
+        mid = (max(k['y'] + k['h'] for k in finger) + min(k['y'] for k in thumb)) / 2
+        y_min = min(k['y'] for k in layout)
+        return s.y() + (s.height() - view_h * scale) / 2 + (mid - y_min) * 40 * scale
 
     def open_colors(self):
         """The color setup panel, beside the overlay's controls."""

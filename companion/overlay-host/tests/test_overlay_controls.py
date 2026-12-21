@@ -114,8 +114,9 @@ class OverlayControlsTest(unittest.TestCase):
         self.assertEqual(self.controls.pos(), QPoint(50, 60))
 
     def test_strip_position_choices_anchor_the_controls(self):
-        # The strip sits at the overlay's corner or, in the center position, on its bottom row
-        # of keys (centerline in line with that row, 90% down the window).
+        # The strip sits at the overlay's corner or, in the center position, at the y the
+        # board's finger/thumb gap gives (here: no board, so the fallback low center),
+        # horizontally centered.
         self.surface.show(); self.controls.show()
         self.surface.resize(400, 200); self.surface.move(200, 300); self.app.processEvents()
         w, h = self.controls.width(), self.controls.height()
@@ -124,12 +125,21 @@ class OverlayControlsTest(unittest.TestCase):
             'topright': (200 + 400 - w, 300 - h - 4),
             'bottomleft': (200, 300 + 200 + 4),
             'bottomright': (200 + 400 - w, 300 + 200 + 4),
-            'center': (200 + 400 // 2 - w // 2, 300 + int(200 * 0.9) - h // 2),
+            'center': (200 + 400 // 2 - w // 2, 300 + 200 * 0.7 - h // 2),
         }
         for position, (x, y) in expected.items():
             self.controls.get_position = lambda p=position: p
             self.controls.reposition(); self.app.processEvents()
             self.assertEqual(self.controls.pos(), QPoint(x, y), position)
+
+    def test_strip_center_position_uses_the_board_gap(self):
+        self.surface.show(); self.controls.show()
+        self.surface.resize(400, 200); self.surface.move(200, 300); self.app.processEvents()
+        w, h = self.controls.width(), self.controls.height()
+        self.controls.get_position = lambda: 'center'
+        self.controls.get_center_y = lambda: 460   # the finger/thumb band's center
+        self.controls.reposition(); self.app.processEvents()
+        self.assertEqual(self.controls.pos(), QPoint(200 + 400 // 2 - w // 2, 460 - h // 2))
 
     def test_strip_position_choice_is_saved_and_applied(self):
         from keybard_host.__main__ import Host
@@ -139,6 +149,26 @@ class OverlayControlsTest(unittest.TestCase):
         Host.set_strip_position(host, 'Center')
         self.assertEqual(saved, [('stripPosition', 'center')])
         self.assertEqual(moved, [1])
+
+    def test_strip_center_y_sits_between_finger_and_thumb_clusters(self):
+        # The board's keys in key units: fingers 0..4.5, thumbs 5.5..7.5, x 0..25 - a
+        # 1008x308 surface maps the page's viewBox 1:1, so the band's center (5.0u) is at y=200.
+        from keybard_host.__main__ import Host
+        def key(x, y, row, h=1): return {'row': row, 'col': 0, 'x': x, 'y': y, 'w': 1, 'h': h}
+        # Left hand: matrix rows 0-4, right hand 5-9, like a real Svalboard; the thumb
+        # clusters of both hands reach y=7.5.
+        layout = {str(i): k for i, k in enumerate([
+            key(0, 0, 1), key(0, 1, 2), key(0, 2, 3), key(0, 3.5, 4), key(8, 5.5, 0), key(8, 6.5, 1),
+            key(24, 0, 6), key(24, 1, 7), key(24, 2, 8), key(24, 3.5, 9), key(17, 5.5, 5), key(17, 6.5, 6)])}
+        def host_for(board, hands='Both'):
+            return SimpleNamespace(state=SimpleNamespace(board=board, config={'hands': hands}),
+                surface=SimpleNamespace(width=lambda: 1008, height=lambda: 308, y=lambda: 50))
+        self.assertEqual(Host.strip_center_y(host_for({'keylayout': layout})), 50 + 200)
+        # One hand: the viewBox narrows, but the band's y is untouched.
+        self.assertEqual(Host.strip_center_y(host_for({'keylayout': layout}, hands='Left')), 50 + 200)
+        # No board, or no band: the anchor falls back.
+        self.assertIsNone(Host.strip_center_y(host_for(None)))
+        self.assertIsNone(Host.strip_center_y(host_for({'keylayout': dict(list(layout.items())[:4])})))
 
     def test_controls_stay_on_screen_when_the_overlay_is_stranded_below_it(self):
         # A display change can leave the overlay below every screen: its controls stay reachable.
