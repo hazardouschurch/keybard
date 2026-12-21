@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import secrets
 import sys
+import subprocess
 import threading
 import time
 
@@ -218,11 +219,53 @@ def host_icon(light_background):
     return QIcon(str(Path(__file__).parent / 'assets' / name))
 
 
+def hyprland_enabled():
+    """True when we can ask Hyprland to move the window for us (its Lua API is the only way:
+    a nofocus click-through window can't be grabbed for a pointer move by any client). Tests
+    patch this, so keep it a plain lookup."""
+    return bool(os.environ.get('HYPRLAND_INSTANCE_SIGNATURE'))
+
+
+def hyprland_move(dx, dy):
+    """Shift the overlay and its controls strip by (dx, dy) through Hyprland's Lua API (hyprctl
+    eval), keeping the strip pinned to the overlay. Best effort: a failed call is logged once,
+    since a machine without hyprctl/Lua (older Hyprland) must not lose the rest of its grip.
+    Returns True when the move was sent."""
+    if not dx and not dy:
+        return True
+    # '^Keybard ' (capital K, trailing space) matches exactly the two overlay windows; a
+    # Keybard website tab in the browser is 'keybard.svalboard.com' or 'KeyBard - ...'.
+    lua = (
+        'for _, win in ipairs(hl.get_windows()) do '
+        "if win.title:match('^Keybard ') then "
+        'hl.dispatch(hl.dsp.window.move({ x = %d, y = %d, relative = true, window = win })) '
+        'end end' % (dx, dy)
+    )
+    try:
+        result = subprocess.run(['hyprctl', 'eval', lua], capture_output=True, timeout=2)
+    except (OSError, subprocess.TimeoutExpired):
+        if not getattr(hyprland_move, '_warned', False):
+            log.warning('hyprctl is not available; the drag handle cannot move the overlay here')
+            hyprland_move._warned = True
+        return False
+    if result.returncode != 0:
+        text = (result.stderr or result.stdout).decode(errors='replace').strip()
+        if not getattr(hyprland_move, '_warned', False):
+            log.warning('Hyprland refused the overlay move: %s', text.splitlines()[0][:200] if text else 'unknown error')
+            hyprland_move._warned = True
+        return False
+    return True
+
+
 class DragHandle(QToolButton):
     def __init__(self, surface, parent):
         super().__init__(parent)
         self.surface = surface
         self.offset = None
+        self._last = None
+        self._pending = QPoint(0, 0)
+        self._last_flush = 0.0
+        self._mode = None
         self.setIcon(overlay_control_icon('move'))
         self.setIconSize(QSize(20, 20))
         self.setToolTip('Drag overlay')
@@ -237,20 +280,52 @@ class DragHandle(QToolButton):
 
     def mousePressEvent(self, event):
         if event.button() == Qt.LeftButton:
-            target = self.target()
-            if target.windowHandle() and target.windowHandle().startSystemMove():
+            self._last = event.globalPosition().toPoint()
+            self._pending = QPoint(0, 0)
+            self._last_flush = 0.0
+            if hyprland_enabled():
+                # The nofocus click-through rule keeps the compositor from grabbing the surface
+                # for a pointer move, so it is shifted in steps through the Lua API instead.
+                self._mode = 'hyprland'
                 self.offset = None
             else:
-                self.offset = event.globalPosition().toPoint() - target.pos()
+                target = self.target()
+                if target.windowHandle() and target.windowHandle().startSystemMove():
+                    self._mode = 'system'
+                    self.offset = None
+                else:
+                    self._mode = 'offset'
+                    self.offset = event.globalPosition().toPoint() - target.pos()
             event.accept()
 
     def mouseMoveEvent(self, event):
-        if self.offset is not None and event.buttons() & Qt.LeftButton:
+        if not (event.buttons() & Qt.LeftButton):
+            return
+        if self._mode == 'offset':
             self.target().move(event.globalPosition().toPoint() - self.offset)
             event.accept()
+            return
+        if self._mode != 'hyprland':
+            return
+        # Hyprland: ask the compositor to move the surface, in small coalesced steps.
+        delta = event.globalPosition().toPoint() - self._last
+        self._last = event.globalPosition().toPoint()
+        if not (delta.x() or delta.y()):
+            return
+        self._pending += delta
+        now = time.monotonic()
+        if now - self._last_flush >= 0.033:
+            hyprland_move(self._pending.x(), self._pending.y())
+            self._pending = QPoint(0, 0)
+            self._last_flush = now
+        event.accept()
 
     def mouseReleaseEvent(self, event):
+        if self._mode == 'hyprland' and (self._pending.x() or self._pending.y()):
+            hyprland_move(self._pending.x(), self._pending.y())
         self.offset = None
+        self._pending = QPoint(0, 0)
+        self._mode = None
         event.accept()
 
 

@@ -1,6 +1,7 @@
 """Native window input boundaries and overlay control actions."""
 import os
 import unittest
+from unittest.mock import patch
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 try:
     from PySide6.QtCore import Qt, QPoint, QPointF
@@ -118,15 +119,33 @@ class OverlayControlsTest(unittest.TestCase):
         self.assertLessEqual(self.controls.geometry().bottom(), area.bottom())
 
     def test_handle_drags_surface_even_in_click_through(self):
-        self.surface.pass_clicks_through()
-        self.surface.move(100, 100)
-        before = self.surface.pos()
-        handle = self.controls.handle
-        handle.mousePressEvent(QMouseEvent(QMouseEvent.MouseButtonPress, QPointF(4,4), QPointF(200,200), Qt.LeftButton, Qt.LeftButton, Qt.NoModifier))
-        handle.mouseMoveEvent(QMouseEvent(QMouseEvent.MouseMove, QPointF(24,14), QPointF(220,210), Qt.NoButton, Qt.LeftButton, Qt.NoModifier))
-        self.assertEqual(self.surface.pos(), before + QPoint(20,10))
-        handle.mouseReleaseEvent(QMouseEvent(QMouseEvent.MouseButtonRelease, QPointF(24,14), QPointF(220,210), Qt.LeftButton, Qt.NoButton, Qt.NoModifier))
-        self.assertIsNone(handle.offset)
+        with patch('keybard_host.__main__.hyprland_enabled', return_value=False):
+            self.surface.pass_clicks_through()
+            self.surface.move(100, 100)
+            before = self.surface.pos()
+            handle = self.controls.handle
+            handle.mousePressEvent(QMouseEvent(QMouseEvent.MouseButtonPress, QPointF(4,4), QPointF(200,200), Qt.LeftButton, Qt.LeftButton, Qt.NoModifier))
+            handle.mouseMoveEvent(QMouseEvent(QMouseEvent.MouseMove, QPointF(24,14), QPointF(220,210), Qt.NoButton, Qt.LeftButton, Qt.NoModifier))
+            self.assertEqual(self.surface.pos(), before + QPoint(20,10))
+            handle.mouseReleaseEvent(QMouseEvent(QMouseEvent.MouseButtonRelease, QPointF(24,14), QPointF(220,210), Qt.LeftButton, Qt.NoButton, Qt.NoModifier))
+            self.assertIsNone(handle.offset)
+
+    def test_handle_asks_hyprland_to_move_the_overlay(self):
+        # A nofocus click-through window can't be grabbed for a pointer move, so on Hyprland the
+        # grip asks the compositor to shift the surface; the remainder flushes on release.
+        moves = []
+        with patch('keybard_host.__main__.hyprland_enabled', return_value=True), \
+             patch('keybard_host.__main__.hyprland_move', side_effect=lambda dx, dy: moves.append((dx, dy))):
+            self.surface.move(100, 100)
+            before = self.surface.pos()
+            handle = self.controls.handle
+            handle.mousePressEvent(QMouseEvent(QMouseEvent.MouseButtonPress, QPointF(4,4), QPointF(200,200), Qt.LeftButton, Qt.LeftButton, Qt.NoModifier))
+            handle.mouseMoveEvent(QMouseEvent(QMouseEvent.MouseMove, QPointF(24,14), QPointF(220,210), Qt.NoButton, Qt.LeftButton, Qt.NoModifier))
+            handle.mouseMoveEvent(QMouseEvent(QMouseEvent.MouseMove, QPointF(30,20), QPointF(226,216), Qt.NoButton, Qt.LeftButton, Qt.NoModifier))
+            handle.mouseReleaseEvent(QMouseEvent(QMouseEvent.MouseButtonRelease, QPointF(30,20), QPointF(226,216), Qt.LeftButton, Qt.NoButton, Qt.NoModifier))
+        self.assertEqual(sum(dx for dx, _ in moves), 26)
+        self.assertEqual(sum(dy for _, dy in moves), 16)
+        self.assertEqual(self.surface.pos(), before)  # the grip never moved it via Qt
 
     def test_layer_changes_publish_immediately_without_an_http_poll(self):
         from types import SimpleNamespace

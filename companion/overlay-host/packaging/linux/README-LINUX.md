@@ -61,13 +61,13 @@ To put Keybard Overlay in your app menu, run it once with `--install-desktop-ent
 
 ### X11 and Wayland
 
-On a Wayland desktop, Keybard Overlay runs through XWayland by default, because native Wayland doesn't let an app keep its window on top or place it on the screen. To try native Wayland instead, start it with `--wayland`. On an X11 desktop there is nothing to choose.
+On a Wayland session the overlay runs native Wayland; on X11 it runs X11. If `QT_QPA_PLATFORM` is already set, that wins.
 
-To quit, choose **Quit** in the tray menu, or press Ctrl+C in the terminal you started it from.
+To quit, choose **Quit** in the tray menu, or **Quit** in the ⋯ menu of the controls strip (desktops without a tray, such as Hyprland), or press Ctrl+C in the terminal you started it from.
 
 ## 3. Using it
 
-- **Place it:** drag the move grip above the overlay's top-right corner. **Size it:** drag the resize grip next to it. **Collapse it:** the button beside the grips.
+- **Place it:** drag the move grip on the controls strip (the row of buttons above the overlay). **Size it:** drag the resize grip next to it. **Collapse it:** the button beside the grips.
 - Clicks anywhere else on the overlay, keys included, pass through to the window underneath.
 - **Hyprland only:** the pass-through needs one line in the Hyprland config, because Hyprland ignores the input region the overlay uses for it (hyprwm/Hyprland#11834):
 
@@ -75,7 +75,7 @@ To quit, choose **Quit** in the tray menu, or press Ctrl+C in the terminal you s
   windowrule = nofocus, title:^(Keybard · Overlay)$
   ```
 
-  then reload the config (`hyprctl reload`). KDE, GNOME, niri and Sway need nothing.
+  then reload the config (`hyprctl reload`). The move grip still works on Hyprland: a click-through window cannot be grabbed for a pointer move, so the grip asks the compositor to shift the window instead (Hyprland 0.57+; on older builds the grip reports that it cannot move the window). KDE, GNOME, niri and Sway need nothing.
 - The **⋯** menu beside the grips, and the tray menu, choose the board, style, colors and highlights.
 
 ## 4. What to check
