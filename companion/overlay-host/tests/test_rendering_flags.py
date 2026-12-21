@@ -1,4 +1,6 @@
-"""The overlay renders in software where Chromium's GPU path breaks the transparent window."""
+"""The overlay keeps its per-pixel alpha: where Chromium's GPU compositor paints the
+transparent window opaque, compositing runs in software (Windows fully; on Linux the GPU
+stays on for WebGL so the pointing devices keep moving smoothly)."""
 import os
 import sys
 import unittest
@@ -21,7 +23,7 @@ class RenderingFlagsTest(unittest.TestCase):
 
 @unittest.skipUnless(AVAILABLE and sys.platform.startswith('linux'), 'Linux only')
 class LinuxRenderingFlagsTest(unittest.TestCase):
-    def test_chromium_composites_in_software_on_linux(self):
+    def test_compositing_flags_applied_on_linux(self):
         flags = os.environ.get('QTWEBENGINE_CHROMIUM_FLAGS', '').split()
         for flag in host.LINUX_CHROMIUM_FLAGS:
             self.assertEqual(flags.count(flag), 1, flag)

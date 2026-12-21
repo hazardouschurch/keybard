@@ -26,13 +26,13 @@ WINDOWS_CHROMIUM_FLAGS = ('--disable-gpu', '--disable-gpu-compositing',
                           '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader')
 # Linux: the GPU compositor (Vulkan through the system driver) paints the transparent
 # page into an opaque surface, so the window loses its per-pixel alpha and shows as a
-# tinted slab (measured on Hyprland: the whole 1050x330 region reads as one solid color
-# with GPU compositing, and matches the desktop exactly with it off). The same
-# software-compositing recipe as Windows; the last three keep a WebGL context for the
-# pointing devices. The window's click-through is unaffected: Qt maps
-# WindowTransparentForInput to an empty wl_input_region, which Hyprland honors.
-LINUX_CHROMIUM_FLAGS = ('--disable-gpu', '--disable-gpu-compositing',
-                        '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader')
+# tinted slab. Measured on Hyprland: with full GPU compositing the whole overlay region
+# reads as one solid color; with compositing off the background matches the desktop
+# pixel for pixel. Only the compositor is disabled, so WebGL keeps the GPU and the
+# pointing devices stay smooth. On a machine with no usable GPU the ball may not render:
+# add --disable-gpu --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader
+# to QTWEBENGINE_CHROMIUM_FLAGS to force the all-software recipe.
+LINUX_CHROMIUM_FLAGS = ('--disable-gpu-compositing',)
 
 def merge_chromium_flags(flags):
     """Add the overlay's rendering flags to QTWEBENGINE_CHROMIUM_FLAGS, keeping a value
@@ -1433,6 +1433,11 @@ def main():
     state = HostState(args.settings or folder / 'preferences.json')
     set_log_file(folder / 'overlay.log')
     log(f'Keybard Overlay started: {build_label(build_info())}')
+    if sys.platform.startswith('linux') and os.environ.get('HYPRLAND_INSTANCE_SIGNATURE'):
+        # Hyprland ignores the empty input region Qt sets for WindowTransparentForInput on
+        # top-level windows (hyprwm/Hyprland#11834), so click-through needs a no-focus rule.
+        log('Hyprland detected: to let clicks pass through the overlay, add this to the Hyprland '
+            'config and reload it:  windowrule = nofocus, title:^(Keybard \u00b7 Overlay)$')
     host = Host(app, args.assets, state, args.port, args.allow_origin, args.paranoid, page, log_app_rules=args.log_app_rules, only_boards=args.only_board)
     host.keybard_url = args.keybard_url
     if args.show_pointing: state.config['showPointing'] = True

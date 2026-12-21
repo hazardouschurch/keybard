@@ -69,6 +69,13 @@ To quit, choose **Quit** in the tray menu, or press Ctrl+C in the terminal you s
 
 - **Place it:** drag the move grip above the overlay's top-right corner. **Size it:** drag the resize grip next to it. **Collapse it:** the button beside the grips.
 - Clicks anywhere else on the overlay, keys included, pass through to the window underneath.
+- **Hyprland only:** the pass-through needs one line in the Hyprland config, because Hyprland ignores the input region the overlay uses for it (hyprwm/Hyprland#11834):
+
+  ```
+  windowrule = nofocus, title:^(Keybard · Overlay)$
+  ```
+
+  then reload the config (`hyprctl reload`). KDE, GNOME, niri and Sway need nothing.
 - The **⋯** menu beside the grips, and the tray menu, choose the board, style, colors and highlights.
 
 ## 4. What to check
@@ -147,6 +154,11 @@ Every run is also logged to `~/.local/state/keybard-overlay/overlay.log`.
 - **A missing library error** (for example `libnss3` or `libasound`): install your distribution's `nss` and `alsa-lib` (or `libnss3` and `libasound2`) packages, and send the report.
 - **Black box behind the keys on X11:** the overlay needs a compositor to be see-through. GNOME, KDE Plasma and Cinnamon always have one; on Xfce turn on Settings > Window Manager Tweaks > Compositor; with i3 and other plain window managers, run a compositor such as picom.
 - **Website rules never match:** run `--probe-sites`. "AT-SPI: off" says why (install your distribution's `at-spi2-core` package; on GNOME on Wayland, turn on the GNOME extension above). "none (not-found)" with a Chrome-based browser means it was started before accessibility was on: restart it. Flatpak and Snap browsers are untested.
+- **The pointing devices' balls don't appear** on a machine with no usable GPU: the overlay keeps the GPU for WebGL and composites in software, so with no GPU there is nothing to draw the balls with. Start it with an all-software recipe instead:
+
+  ```
+  QTWEBENGINE_CHROMIUM_FLAGS="--disable-gpu --use-gl=angle --use-angle=swiftshader --enable-unsafe-swiftshader" ./keybard-overlay
+  ```
 - **Port in use:** if something else uses port 5178, start with `--port 5179`.
 
 ## Removing it
