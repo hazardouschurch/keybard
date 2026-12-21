@@ -7,7 +7,7 @@ about 270 times a second in Chromium. Run with `npm run test:e2e:tester-pause`.
 
   1. Opening the tester sends TYPING_PAUSE on; the note is two short lines
      ("Typing paused while testing", "Leave this screen to type again · Hold
-     Esc 2 s to leave") and lists no blocked keys.
+     either ring finger's outward key 2 s to leave") and lists no blocked keys.
   2. The pause is renewed while the tester stays open.
   3. Holding the board's Esc key shows "Keep holding to close: 2", then "1",
      in whole steps, and closes at about 2 s; the pause ends with an off.
@@ -125,7 +125,7 @@ def flow_open_sends_on(browser, url):
     assert pause_state(page) == "paused"
     note = page.locator("[data-tester-note='paused']")
     lines = note.locator("[data-tester-note-line]")
-    expect(lines).to_have_text(["Typing paused while testing", "Leave this screen to type again · Hold Esc or an index-finger center key 2 s to leave"])
+    expect(lines).to_have_text(["Typing paused while testing", "Leave this screen to type again · Hold either ring finger's outward key 2 s to leave"])
     for word in ("Windows", "Tab", "Ctrl", "media"):
         expect(note).not_to_contain_text(word)
     assert page.locator(TESTER).get_attribute("data-typing-pause") == "on"
@@ -148,7 +148,7 @@ def flow_hold_esc_exits(browser, url):
     context, page, errors = open_board(browser, url)
     open_tester(page)
     row, col = exit_key(page)
-    assert (row, col) == (3, 4), (row, col)  # the seeded keymap's Esc
+    assert (row, col) == (3, 4), (row, col)  # the left ring finger's outward key
     before = len(requests(page))
     # The countdown's text, frame by frame, from the moment the switch goes down.
     page.evaluate("""() => {
@@ -183,11 +183,11 @@ def flow_hold_esc_exits(browser, url):
     context.close()
 
 
-def flow_one_index_center_exits(browser, url):
-    """With only one half plugged in, its index-finger center key alone closes the tester."""
+def flow_one_ring_out_exits(browser, url):
+    """With only one half plugged in, its ring finger's outward key alone closes the tester."""
     context, page, errors = open_board(browser, url)
     open_tester(page)
-    for row, col in ((6, 2), (1, 2)):
+    for row, col in ((8, 1), (3, 4)):
         if not page.locator(TESTER).count():
             open_tester(page)
         press(page, row, col, True)
@@ -461,9 +461,9 @@ def flow_no_renders(browser, url):
     page.wait_for_timeout(2000)
     idle = page.evaluate("window.__commits") - c0
     r1 = page.evaluate("window.keybardTester.stats()")
-    # The churn skips the index-finger center keys: held 2 s, either one closes the tester.
+    # The churn skips the ring fingers' outward keys: held 2 s, either one closes the tester.
     page.evaluate("""() => { const f = window.keybardFakeBoard.device.firmware; let i = 0;
-        window.__churn = setInterval(() => { const r = i % 10, c = (i >> 3) % 5; if (c !== 2 || (r !== 1 && r !== 6)) (i & 1) ? f.release(r, c) : f.press(r, c); i++; }, 2); }""")
+        window.__churn = setInterval(() => { const r = i % 10, c = (i >> 3) % 5; if (!(r === 3 && c === 4) && !(r === 8 && c === 1)) (i & 1) ? f.release(r, c) : f.press(r, c); i++; }, 2); }""")
     c1 = page.evaluate("window.__commits")
     page.wait_for_timeout(2000)
     busy = page.evaluate("window.__commits") - c1
@@ -517,7 +517,7 @@ def flow_perf(browser, url):
 
     idle = window(3)
     page.evaluate("""() => { const f = window.keybardFakeBoard.device.firmware; let i = 0;
-        window.__churn = setInterval(() => { for (let k = 0; k < 4; k++) { const r = i % 10, c = (i >> 3) % 5; if (c !== 2 || (r !== 1 && r !== 6)) (i & 1) ? f.release(r, c) : f.press(r, c); i++; } }, 1); }""")
+        window.__churn = setInterval(() => { for (let k = 0; k < 4; k++) { const r = i % 10, c = (i >> 3) % 5; if (!(r === 3 && c === 4) && !(r === 8 && c === 1)) (i & 1) ? f.release(r, c) : f.press(r, c); i++; } }, 1); }""")
     busy = window(3)
     page.evaluate("clearInterval(window.__churn)")
     METRICS["mock_idle"] = idle
@@ -565,8 +565,8 @@ def main() -> int:
     flows = [
         ("1. opening the tester sends the pause on; the note names Esc", flow_open_sends_on),
         ("2. the pause is renewed while the tester is open", flow_renews),
-        ("3. holding Esc counts down 2, 1 in whole steps and closes at 2 s; off is sent", flow_hold_esc_exits),
-        ("3b. one index-finger center key alone closes it (one half plugged in)", flow_one_index_center_exits),
+        ("3. holding the left ring finger's outward key counts down 2, 1 in whole steps and closes at 2 s; off is sent", flow_hold_esc_exits),
+        ("3b. one ring finger's outward key alone closes it (one half plugged in)", flow_one_ring_out_exits),
         ("4. tapping Esc only lights it", flow_tap_esc_lights),
         ("5. blur sends off at once and stops renewing; focus resumes", flow_blur_sends_off),
         ("6. Tab stays inside the tester; the spotlight scrim covers the editor", flow_tab_stays),

@@ -113,7 +113,7 @@ const KeyGrid = memo(function KeyGrid({ keys, keyVariant }: { keys: PlacedKey[];
  */
 export const MatrixTester: FC = () => {
     testerRenders++;
-    const { keyboard, isConnected, defaultLayerIndex } = useKeyboard();
+    const { keyboard, isConnected } = useKeyboard();
     const { keyVariant } = useLayoutSettings();
     const { setActivePanel, openDetails, setPanelToGoBack, setItemToEdit } = usePanels();
 
@@ -142,10 +142,7 @@ export const MatrixTester: FC = () => {
     const matrixCols = keyboard?.cols || MATRIX_COLS;
     const matrixRows = keyboard?.rows || 10;
 
-    const exitKey = useMemo(
-        () => findTesterExitKey(keyboard?.keymap, matrixCols, defaultLayerIndex ?? 0),
-        [keyboard?.keymap, matrixCols, defaultLayerIndex]
-    );
+    const exitKey = findTesterExitKey();
 
     const currentUnitSize = useMemo(() => {
         switch (keyVariant) {
