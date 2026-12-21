@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { blankBoard } from "@/dev/fake-board/board";
 import { FakeSvalFirmware, FLAG3_TYPING_PAUSE } from "@/dev/fake-board/firmware";
 import { CMD_SVIL_TYPING_PAUSE, hasTypingPause, parseTypingPauseReply } from "@/services/typing-pause";
-import { FALLBACK_EXIT, findTesterExitKey, isExitHeld } from "@/utils/tester-exit-key";
+import { findTesterExitKey, isExitHeld } from "@/utils/tester-exit-key";
 
 const L = 32;
 const le32 = (b: Uint8Array, o: number) => (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] << 24)) >>> 0;
@@ -101,30 +101,17 @@ describe("the simulated board's typing pause", () => {
 });
 
 describe("the tester's exit key", () => {
-    const cols = 6;
-    const layer = (entries: Record<number, number>) => Array.from({ length: 60 }, (_, i) => entries[i] ?? 0x04);
-
-    it("is the base layer's Esc", () => {
-        const exit = findTesterExitKey([layer({ 22: 0x29 })], cols);
-        expect(exit).toEqual({ keys: [{ row: 3, col: 4 }], name: "Esc", fallback: false });
+    it("is either ring finger's outward key, the same on every keymap", () => {
+        const exit = findTesterExitKey();
+        expect(exit.keys).toEqual([{ row: 3, col: 4 }, { row: 8, col: 1 }]);
+        expect(exit.name).toBe("either ring finger's outward key");
     });
 
-    it("prefers a plain Esc over a tap-Esc, and takes a tap-Esc when there is no plain one", () => {
-        expect(findTesterExitKey([layer({ 5: 0x4129, 22: 0x29 })], cols).keys).toEqual([{ row: 3, col: 4 }]);
-        expect(findTesterExitKey([layer({ 5: 0x4129 })], cols).keys).toEqual([{ row: 0, col: 5 }]);
-    });
-
-    it("uses the board's default layer, not another layer's Esc", () => {
-        const keymap = [layer({}), layer({ 30: 0x29 })];
-        expect(findTesterExitKey(keymap, cols, 0)).toBe(FALLBACK_EXIT);
-        expect(findTesterExitKey(keymap, cols, 1).keys).toEqual([{ row: 5, col: 0 }]);
-    });
-
-    it("falls back to both index-finger center keys, held together", () => {
-        const exit = findTesterExitKey([layer({})], cols);
-        expect(exit.fallback).toBe(true);
-        expect(exit.name).toBe("both index-finger center keys");
-        expect(isExitHeld(exit, (r, c) => r === 1 && c === 2)).toBe(false);
-        expect(isExitHeld(exit, (r, c) => (r === 1 || r === 6) && c === 2)).toBe(true);
+    it("closes on either one held alone, so one half plugged in is enough", () => {
+        const exit = findTesterExitKey();
+        expect(isExitHeld(exit, (r, c) => r === 3 && c === 4)).toBe(true);
+        expect(isExitHeld(exit, (r, c) => r === 8 && c === 1)).toBe(true);
+        expect(isExitHeld(exit, (r, c) => (r === 1 || r === 6) && c === 2)).toBe(false);
+        expect(isExitHeld(exit, () => false)).toBe(false);
     });
 });
