@@ -7,6 +7,7 @@ from pathlib import Path
 import secrets
 import sys
 import subprocess
+import tempfile
 import threading
 import time
 
@@ -253,6 +254,70 @@ def hyprland_move(dx, dy):
         if not getattr(hyprland_move, '_warned', False):
             log.warning('Hyprland refused the overlay move: %s', text.splitlines()[0][:200] if text else 'unknown error')
             hyprland_move._warned = True
+        return False
+    return True
+
+
+def _lua_quote(value):
+    """A Lua double-quoted string literal for value (a title pattern or workspace name from our
+    own config)."""
+    return '"' + str(value).replace('\\', '\\\\').replace('"', '\\"') + '"'
+
+
+def hyprland_workspaces():
+    """The Hyprland workspace names of the overlay and its controls strip, or None when
+    Hyprland/hyprctl can't be asked. A hidden window reports an empty name: both windows must
+    share a workspace, so Host re-checks this now and then and brings the laggard over."""
+    # The probe path is embedded in the Lua itself: hyprctl's eval context sees only a
+    # sanitized environment (no custom variables, and not always TMPDIR), so both sides must
+    # agree on the name. It is derived from the instance signature, which is present in both.
+    probe = Path(tempfile.gettempdir()) / f'keybard-host-ws-{os.environ["HYPRLAND_INSTANCE_SIGNATURE"]}'
+    lua = (
+        f"local out = io.open({_lua_quote(str(probe))}, 'w') "
+        'local o, s = \'\', \'\' '
+        'for _, win in ipairs(hl.get_windows()) do '
+        "if win.title:match('^Keybard ') then "
+        "if win.title:find('controls') then s = win.workspace.name else o = win.workspace.name end "
+        'end end '
+        "out:write(o .. '\\n' .. s) out:close()"
+    )
+    try:
+        result = subprocess.run(['hyprctl', 'eval', lua], capture_output=True, timeout=2)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if result.returncode != 0:
+        return None
+    try:
+        lines = probe.read_text(encoding='ascii', errors='replace').splitlines()
+    except OSError:
+        return None
+    if len(lines) != 2:
+        return None
+    return lines[0].strip(), lines[1].strip()
+
+
+def hyprland_move_window(match, workspace):
+    """Move one of the overlay windows (by a Lua title pattern) to a workspace (by its full
+    name, as hl.get_windows() reports it) through the Lua API. Best effort, like hyprland_move:
+    a machine without hyprctl/Lua must not lose the rest of its behaviour."""
+    lua = (
+        'for _, win in ipairs(hl.get_windows()) do '
+        f"if win.title:match('^Keybard ') and win.title:match({_lua_quote(match)}) then "
+        f'hl.dispatch(hl.dsp.window.move({{ workspace = {_lua_quote(workspace)}, window = win }})) '
+        'end end'
+    )
+    try:
+        result = subprocess.run(['hyprctl', 'eval', lua], capture_output=True, timeout=2)
+    except (OSError, subprocess.TimeoutExpired):
+        if not getattr(hyprland_move_window, '_warned', False):
+            log.warning('hyprctl is not available; the overlay cannot follow the controls between workspaces here')
+            hyprland_move_window._warned = True
+        return False
+    if result.returncode != 0:
+        text = (result.stderr or result.stdout).decode(errors='replace').strip()
+        if not getattr(hyprland_move_window, '_warned', False):
+            log.warning('Hyprland refused the workspace move: %s', text.splitlines()[0][:200] if text else 'unknown error')
+            hyprland_move_window._warned = True
         return False
     return True
 
@@ -525,6 +590,7 @@ class Host(QObject):
         self.backdrop_timer = QTimer(self); self.backdrop_timer.timeout.connect(self.sample_backdrop); self.backdrop_timer.start(500)
         # Windows can stack the overlay under ordinary windows despite its always-on-top style; check and fix.
         self.ontop_timer = QTimer(self); self.ontop_timer.timeout.connect(self.keep_overlay); self.ontop_timer.start(1000)
+        self._ws_seen = None    # last (overlay, strip) Hyprland workspace names, for keep_same_workspace
         self.controls.show()
         self.icon_light_background = taskbar_is_light()
         icon = host_icon(self.icon_light_background)
@@ -607,9 +673,35 @@ class Host(QObject):
         app.aboutToQuit.connect(self.shutdown)
 
     def keep_overlay(self):
-        """Once a second: the controls over the overlay, and both above ordinary windows."""
+        """Once a second: the controls over the overlay, both above ordinary windows, and both
+        in the same Hyprland workspace."""
         ontop.keep_on_top((self.surface, self.controls))
         self.controls.keep_anchored()
+        self.keep_same_workspace()
+
+    def keep_same_workspace(self):
+        """Hyprland only: keep the overlay and its controls strip in one workspace. A window
+        menu or hotkey moves just one of them and leaves the other behind, so when the two
+        disagree the side that just moved leads and the other is brought over. The strip is
+        where the user acts, so a first sighting (nothing seen before to compare with) follows
+        the strip. A hidden window (collapsed overlay) reports no workspace and is skipped: it
+        re-maps to the focused workspace, the strip's, on expand."""
+        if not hyprland_enabled(): return
+        pair = hyprland_workspaces()
+        if pair is None:
+            self._ws_seen = None
+            return
+        overlay_ws, strip_ws = pair
+        seen = self._ws_seen
+        self._ws_seen = (overlay_ws, strip_ws)
+        if not (overlay_ws and strip_ws and overlay_ws != strip_ws): return
+        if seen is not None and overlay_ws != seen[0] and strip_ws == seen[1]:
+            hyprland_move_window('controls$', overlay_ws)   # the overlay moved; bring the strip over
+        else:
+            # '.*' for the middle dot: it is two bytes, and a Lua '.' matches one byte.
+            hyprland_move_window('^Keybard .* Overlay$', strip_ws)   # the strip moved: follow it
+        self._ws_seen = None    # re-decide from a clean slate on the next tick
+        self.controls.reposition()
 
     def shown_board(self):
         return self.boards.get(self.follower.shown)
@@ -1514,6 +1606,10 @@ def main():
         # top-level windows (hyprwm/Hyprland#11834), so click-through needs a no-focus rule.
         log('Hyprland detected: to let clicks pass through the overlay, add this to the Hyprland '
             'config and reload it:  windowrule = nofocus, title:^(Keybard \u00b7 Overlay)$')
+        log('With any Glassy option on (Appearance > Glassy bar/dock/windows) the compositor '
+            'backdrop-blurs the desktop through the transparent overlay; keep it clear with: '
+            'windowrule = noblur, title:^(Keybard \u00b7 Overlay)$ and windowrule = noblur, '
+            'title:^(Keybard \u00b7 Overlay controls)$')
     host = Host(app, args.assets, state, args.port, args.allow_origin, args.paranoid, page, log_app_rules=args.log_app_rules, only_boards=args.only_board)
     host.keybard_url = args.keybard_url
     if args.show_pointing: state.config['showPointing'] = True

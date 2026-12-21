@@ -1,6 +1,9 @@
 """Native window input boundaries and overlay control actions."""
 import os
+import tempfile
 import unittest
+from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 try:
@@ -96,7 +99,7 @@ class OverlayControlsTest(unittest.TestCase):
         home = self.controls.pos()
         self.assertEqual(home, QPoint(200 + 400 - self.controls.width(), 300 - self.controls.height() - 4))
         self.controls.move(20, 20); self.app.processEvents()
-        Host.keep_overlay(SimpleNamespace(surface=self.surface, controls=self.controls))
+        Host.keep_overlay(SimpleNamespace(surface=self.surface, controls=self.controls, keep_same_workspace=lambda: None))
         self.app.processEvents()
         self.assertEqual(self.controls.pos(), home)
         self.assertFalse(self.controls.keep_anchored())   # in place: nothing to do
@@ -146,6 +149,65 @@ class OverlayControlsTest(unittest.TestCase):
         self.assertEqual(sum(dx for dx, _ in moves), 26)
         self.assertEqual(sum(dy for _, dy in moves), 16)
         self.assertEqual(self.surface.pos(), before)  # the grip never moved it via Qt
+
+    def test_keep_same_workspace_brings_the_overlay_to_the_strip(self):
+        # The user moves the five-button strip to another workspace: the overlay follows it,
+        # and the strip is re-anchored over the overlay afterwards.
+        from keybard_host.__main__ import Host
+        moved = []
+        host = SimpleNamespace(_ws_seen=None,
+            controls=SimpleNamespace(reposition=lambda: moved.append('reposition')))
+        with (patch('keybard_host.__main__.hyprland_enabled', return_value=True),
+              patch('keybard_host.__main__.hyprland_workspaces', return_value=('Mon:1', 'Mon:3')),
+              patch('keybard_host.__main__.hyprland_move_window', side_effect=lambda m, ws: moved.append((m, ws)))):
+            Host.keep_same_workspace(host)   # first sighting: the strip leads
+        self.assertEqual(moved, [('^Keybard .* Overlay$', 'Mon:3'), 'reposition'])
+
+    def test_keep_same_workspace_brings_the_strip_to_a_moved_overlay(self):
+        from keybard_host.__main__ import Host
+        moved = []
+        host = SimpleNamespace(_ws_seen=('Mon:2', 'Mon:2'),
+            controls=SimpleNamespace(reposition=lambda: moved.append('reposition')))
+        with (patch('keybard_host.__main__.hyprland_enabled', return_value=True),
+              patch('keybard_host.__main__.hyprland_workspaces', return_value=('Mon:4', 'Mon:2')),
+              patch('keybard_host.__main__.hyprland_move_window', side_effect=lambda m, ws: moved.append((m, ws)))):
+            Host.keep_same_workspace(host)
+        self.assertEqual(moved, [('controls$', 'Mon:4'), 'reposition'])
+
+    def test_keep_same_workspace_leaves_agreeing_or_hidden_windows_alone(self):
+        from keybard_host.__main__ import Host
+        for pair in (('Mon:2', 'Mon:2'), ('', 'Mon:2'), ('Mon:2', '')):
+            host = SimpleNamespace(_ws_seen=pair, controls=SimpleNamespace(reposition=lambda: None))
+            with (patch('keybard_host.__main__.hyprland_enabled', return_value=True),
+                  patch('keybard_host.__main__.hyprland_workspaces', return_value=pair),
+                  patch('keybard_host.__main__.hyprland_move_window', side_effect=lambda m, ws: self.fail('no move expected'))):
+                Host.keep_same_workspace(host)
+        # Off Hyprland, or when the compositor can't be asked, nothing happens.
+        host = SimpleNamespace(_ws_seen=None, controls=SimpleNamespace(reposition=lambda: None))
+        with (patch('keybard_host.__main__.hyprland_enabled', return_value=False),
+              patch('keybard_host.__main__.hyprland_workspaces', side_effect=lambda: self.fail('not asked'))):
+            Host.keep_same_workspace(host)
+        with (patch('keybard_host.__main__.hyprland_enabled', return_value=True),
+              patch('keybard_host.__main__.hyprland_workspaces', return_value=None)):
+            Host.keep_same_workspace(host)
+        self.assertIsNone(host._ws_seen)
+
+    def test_hyprland_workspaces_parses_the_probe(self):
+        from keybard_host.__main__ import hyprland_workspaces
+        import keybard_host.__main__ as m
+        probe = Path(tempfile.gettempdir()) / f'keybard-host-ws-{os.environ["HYPRLAND_INSTANCE_SIGNATURE"]}'
+        probe.write_text('Mon A:2\nMon A:3', encoding='ascii')
+        class R: returncode = 0
+        with patch.object(m.subprocess, 'run', return_value=R):
+            self.assertEqual(hyprland_workspaces(), ('Mon A:2', 'Mon A:3'))
+        probe.write_text('only-one-line', encoding='ascii')
+        with patch.object(m.subprocess, 'run', return_value=R):
+            self.assertIsNone(hyprland_workspaces())
+        with patch.object(m.subprocess, 'run', side_effect=OSError):
+            self.assertIsNone(hyprland_workspaces())
+        class E: returncode = 1
+        with patch.object(m.subprocess, 'run', return_value=E):
+            self.assertIsNone(hyprland_workspaces())
 
     def test_layer_changes_publish_immediately_without_an_http_poll(self):
         from types import SimpleNamespace

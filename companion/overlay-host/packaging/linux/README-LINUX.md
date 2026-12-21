@@ -76,6 +76,15 @@ To quit, choose **Quit** in the tray menu, or **Quit** in the ⋯ menu of the co
   ```
 
   then reload the config (`hyprctl reload`). The move grip still works on Hyprland: a click-through window cannot be grabbed for a pointer move, so the grip asks the compositor to shift the window instead (Hyprland 0.57+; on older builds the grip reports that it cannot move the window). KDE, GNOME, niri and Sway need nothing.
+
+  If a Glassy/blur option is on (Omarchy's Appearance, or any `decoration:blur` in the config), the compositor backdrop-blurs the desktop through the transparent overlay and it looks like a frosted panel behind the keys. Keep the overlay clear with two more rules:
+
+  ```
+  windowrule = no_blur, title:^(Keybard · Overlay)$
+  windowrule = no_blur, title:^(Keybard · Overlay controls)$
+  ```
+
+- **Hyprland only:** the overlay and its controls strip always share a workspace. If you move one of them to another workspace (a window menu, a hotkey), the Host notices within a second and brings the other over — the side that moved leads. On older Hyprland builds (no Lua API) each window moves independently.
 - The **⋯** menu beside the grips, and the tray menu, choose the board, style, colors and highlights.
 
 ## 4. What to check
