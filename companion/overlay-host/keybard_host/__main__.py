@@ -24,9 +24,26 @@ import time
 # makes the "unsafe" flag acceptable.
 WINDOWS_CHROMIUM_FLAGS = ('--disable-gpu', '--disable-gpu-compositing',
                           '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader')
+# Linux: the GPU compositor (Vulkan through the system driver) paints the transparent
+# page into an opaque surface, so the window loses its per-pixel alpha and shows as a
+# tinted slab (measured on Hyprland: the whole 1050x330 region reads as one solid color
+# with GPU compositing, and matches the desktop exactly with it off). The same
+# software-compositing recipe as Windows; the last three keep a WebGL context for the
+# pointing devices. The window's click-through is unaffected: Qt maps
+# WindowTransparentForInput to an empty wl_input_region, which Hyprland honors.
+LINUX_CHROMIUM_FLAGS = ('--disable-gpu', '--disable-gpu-compositing',
+                        '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader')
+
+def merge_chromium_flags(flags):
+    """Add the overlay's rendering flags to QTWEBENGINE_CHROMIUM_FLAGS, keeping a value
+    already in the environment. Must run before Qt WebEngine starts."""
+    existing = os.environ.get('QTWEBENGINE_CHROMIUM_FLAGS', '').split()
+    os.environ['QTWEBENGINE_CHROMIUM_FLAGS'] = ' '.join(existing + [f for f in flags if f not in existing])
+
 if sys.platform == 'win32':
-    _flags = os.environ.get('QTWEBENGINE_CHROMIUM_FLAGS', '').split()
-    os.environ['QTWEBENGINE_CHROMIUM_FLAGS'] = ' '.join(_flags + [f for f in WINDOWS_CHROMIUM_FLAGS if f not in _flags])
+    merge_chromium_flags(WINDOWS_CHROMIUM_FLAGS)
+elif sys.platform.startswith('linux'):
+    merge_chromium_flags(LINUX_CHROMIUM_FLAGS)
 
 from PySide6.QtCore import Qt, QTimer, QUrl, Signal, QObject, QStandardPaths, QLockFile, QSize, QPoint, QPointF, QRectF
 from PySide6.QtGui import QAction, QActionGroup, QColor, QIcon, QPainter, QPen, QPixmap, QPolygonF
