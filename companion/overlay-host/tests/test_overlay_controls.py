@@ -25,11 +25,18 @@ class OverlayControlsTest(unittest.TestCase):
         self.surface = Surface(5178)
         self.calls = []
         self.controls = OverlayControls(self.surface, lambda: self.calls.append('open'))
+        # Historical close semantics (hide, no quit) for every test; close-to-quit is
+        # covered by its own test. Kept patched through tearDown, which also closes.
+        import keybard_host.__main__ as om
+        self._reachable = om.tray_is_reachable
+        om.tray_is_reachable = lambda platform=None: True
 
     def tearDown(self):
         self.controls.close(); self.surface.close()
         self.controls.deleteLater(); self.surface.deleteLater()
         self.app.processEvents()
+        import keybard_host.__main__ as om
+        om.tray_is_reachable = self._reachable
 
     def test_overlay_passes_every_click_through_and_handle_stays_interactive(self):
         self.surface.pass_clicks_through()
@@ -151,27 +158,79 @@ class OverlayControlsTest(unittest.TestCase):
         self.assertEqual(moved, [1])
 
     def test_closing_the_strip_quits_the_host_where_no_tray_can_rescue_it(self):
-        # Tray-less desktops (Wayland/Hyprland): the strip is the only way in, so closing it
-        # must end the Host. Where a tray can bring the strip back, closing just hides it.
+        # Where the tray can't be reached, the strip is the only way in, so closing it must
+        # end the Host. Where a tray can bring the strip back, closing just hides it.
+        import keybard_host.__main__ as om
         quits = []
-        controls = OverlayControls(self.surface, lambda: None, quit=lambda: quits.append(1), quit_on_close=True)
-        controls.show(); self.app.processEvents()
-        controls.close(); self.app.processEvents()
-        self.assertEqual(quits, [1])
-        quits.clear()
-        controls2 = OverlayControls(self.surface, lambda: None, quit=lambda: quits.append(1), quit_on_close=False)
-        controls2.show(); self.app.processEvents()
-        controls2.close(); self.app.processEvents()
-        self.assertEqual(quits, [])
-        self.assertFalse(controls2.isVisible())
+        saved = om.tray_is_reachable
+        try:
+            controls = OverlayControls(self.surface, lambda: None, quit=lambda: quits.append(1))
+            controls.show(); self.app.processEvents()
+            om.tray_is_reachable = lambda platform=None: False
+            controls.close(); self.app.processEvents()
+            self.assertEqual(quits, [1])
+            quits.clear()
+            controls2 = OverlayControls(self.surface, lambda: None, quit=lambda: quits.append(1))
+            controls2.show(); self.app.processEvents()
+            om.tray_is_reachable = lambda platform=None: True
+            controls2.close(); self.app.processEvents()
+            self.assertEqual(quits, [])
+            self.assertFalse(controls2.isVisible())
+        finally:
+            om.tray_is_reachable = saved
         controls2.deleteLater()
+
+    def test_tray_is_reachable_branches(self):
+        import keybard_host.__main__ as om
+        om.tray_is_reachable = self._reachable   # setUp patches the module; test the real one
+        # Windows/macOS: the tray (or menu bar) is a platform guarantee.
+        self.assertTrue(om.tray_is_reachable(platform='win32'))
+        self.assertTrue(om.tray_is_reachable(platform='darwin'))
+        # Wayland: only when this process has registered a StatusNotifierItem on the session
+        # bus - Qt reports the tray as available even when no bar ever shows the icon.
+        import subprocess as real_subprocess
+        class sub:
+            TimeoutExpired = real_subprocess.TimeoutExpired
+            def __init__(self, result=None, error=None): self.result, self.error = result, error
+            def run(self, *args, **kwargs):
+                if self.error: raise self.error
+                return self.result
+        saved = om.subprocess
+        try:
+            with patch.dict(os.environ, {'XDG_SESSION_TYPE': 'wayland'}):
+                om.subprocess = sub(error=OSError('no busctl'))
+                self.assertFalse(om.tray_is_reachable(platform='linux'))   # no busctl
+                om.subprocess = sub(result=SimpleNamespace(stdout='org.freedesktop.DBus\n'))
+                self.assertFalse(om.tray_is_reachable(platform='linux'))   # no item of ours
+                stdout = 'org.kde.StatusNotifierItem-%d-1\n' % os.getpid()
+                om.subprocess = sub(result=SimpleNamespace(stdout=stdout))
+                self.assertTrue(om.tray_is_reachable(platform='linux'))    # the bar shows it
+        finally:
+            om.subprocess = saved
+        # X11: Qt's own answer (it talks to the XEmbed tray manager directly).
+        saved = om.QSystemTrayIcon
+        try:
+            class fake_tray:
+                @staticmethod
+                def isSystemTrayAvailable(): return True
+            om.QSystemTrayIcon = fake_tray
+            with patch.dict(os.environ, {'XDG_SESSION_TYPE': 'x11'}):
+                self.assertTrue(om.tray_is_reachable(platform='linux'))
+        finally:
+            om.QSystemTrayIcon = saved
 
     def test_the_tray_brings_back_a_closed_controls_strip(self):
         # Where a tray exists, closing the strip hides it; the tray's Show controls strip
         # is the way back.
+        import keybard_host.__main__ as om
         from keybard_host.__main__ import Host
         self.surface.show(); self.controls.show(); self.app.processEvents()
-        self.controls.close(); self.app.processEvents()
+        saved = om.tray_is_reachable
+        try:
+            om.tray_is_reachable = lambda platform=None: True   # closing hides, doesn't quit
+            self.controls.close(); self.app.processEvents()
+        finally:
+            om.tray_is_reachable = saved
         self.assertFalse(self.controls.isVisible())
         Host.show_controls_strip(SimpleNamespace(controls=self.controls))
         self.app.processEvents()

@@ -227,6 +227,30 @@ def hyprland_enabled():
     return bool(os.environ.get('HYPRLAND_INSTANCE_SIGNATURE'))
 
 
+def tray_is_reachable(platform=None):
+    """Can the user actually get to the tray icon? If not, the controls strip is the only
+    window that reaches the Host, and closing it must quit rather than hide.
+
+    - Windows/macOS: yes - the tray (or menu bar) is a platform guarantee.
+    - X11: Qt's own answer - it talks to the XEmbed tray manager directly.
+    - Wayland: the icon exists only as a StatusNotifierItem on the session bus, and this
+      build of Qt reports the tray as available even when the item was never registered
+      (no bar shows it), so check the bus for this process's own item. Checked at close
+      time, not at startup: registration, when it happens, is async. Without busctl
+      (no systemd) the answer is no - closing ends the Host, never the reverse, which
+      would orphan the overlay with its only interactive window hidden."""
+    platform = platform or sys.platform
+    if not platform.startswith('linux'):
+        return True
+    if os.environ.get('XDG_SESSION_TYPE', '') == 'wayland':
+        try:
+            out = subprocess.run(['busctl', '--user', 'list'], capture_output=True, text=True, timeout=2)
+        except (OSError, subprocess.TimeoutExpired):
+            return False
+        return ('org.kde.StatusNotifierItem-%d-' % os.getpid()) in out.stdout
+    return QSystemTrayIcon.isSystemTrayAvailable()
+
+
 def hyprland_move(dx, dy):
     """Shift the overlay and its controls strip by (dx, dy) through Hyprland's Lua API (hyprctl
     eval), keeping the strip pinned to the overlay. Best effort: a failed call is logged once,
@@ -500,13 +524,12 @@ STRIP_POSITION_NAMES = {'Top left': 'topleft', 'Top right': 'topright', 'Center'
 
 class OverlayControls(QWidget):
     """A separate input window: the handle moves the overlay while the keyboard passes clicks through."""
-    def __init__(self, surface, open_controls, get_scale=lambda: 100, set_scale=lambda scale, final: None, get_position=lambda: 'topright', get_center_y=lambda: None, set_capitals=lambda value: None, set_adaptive=lambda value: None, place=lambda: None, reload=lambda: None, add_settings=lambda menu: None, quit=lambda: None, quit_on_close=False):
+    def __init__(self, surface, open_controls, get_scale=lambda: 100, set_scale=lambda scale, final: None, get_position=lambda: 'topright', get_center_y=lambda: None, set_capitals=lambda value: None, set_adaptive=lambda value: None, place=lambda: None, reload=lambda: None, add_settings=lambda menu: None, quit=lambda: None):
         super().__init__(None, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus)
         self.surface = surface
         self.get_position = get_position
         self.get_center_y = get_center_y
         self.quit = quit
-        self.quit_on_close = quit_on_close
         self.setWindowTitle('Keybard · Overlay controls')
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         prepare_overlay_window(self)
@@ -565,11 +588,11 @@ class OverlayControls(QWidget):
 
     def closeEvent(self, event):
         super().closeEvent(event)
-        # Desktops without a tray (Wayland/Hyprland) have no other way to reach the Host, so
-        # closing the strip is how you quit: without this the overlay keeps running with its
-        # only interactive window hidden. Where a tray can bring the strip back, closing it
-        # just hides it, as before.
-        if self.quit_on_close:
+        # Where the tray icon can't be reached (Wayland builds of Qt register no tray icon
+        # at all), the strip is the only window that reaches the Host, so closing it must end
+        # it: without this the overlay keeps running with its only interactive window hidden.
+        # Where a tray can bring the strip back, closing it just hides it, as before.
+        if not tray_is_reachable():
             self.quit()
         event.accept()
 
@@ -669,9 +692,7 @@ class Host(QObject):
         self.controls = OverlayControls(self.surface, self.open_controls,
             lambda: self.state.config['scale'], self.resize_overlay,
             lambda: self.state.config['stripPosition'], self.strip_center_y, self.set_capitals, self.set_adaptive,
-            self.place, lambda: self.command(dict(op='reload')), self.add_settings, self.app.quit,
-            # Without a tray the strip is the only way in; closing it must end the Host.
-            quit_on_close=not QSystemTrayIcon.isSystemTrayAvailable())
+            self.place, lambda: self.command(dict(op='reload')), self.add_settings, self.app.quit)
         self.controls.capitals.setChecked(self.state.config['capitalAlphas'])
         self.controls.adaptive.setChecked(self.state.config['adaptiveContrast'])
         # Expanding shows the overlay's adapted colors at once rather than at the next sample.
