@@ -63,12 +63,14 @@ To put Keybard Overlay in your app menu, run it once with `--install-desktop-ent
 
 On a Wayland session the overlay runs native Wayland; on X11 it runs X11. If `QT_QPA_PLATFORM` is already set, that wins.
 
-To quit, choose **Quit** in the tray menu, or **Quit** in the ⋯ menu of the controls strip (desktops without a tray, such as Hyprland), or press Ctrl+C in the terminal you started it from.
+**The tray icon:** on Windows and X11 the overlay shows a tray icon. On Wayland it never does: Qt's Wayland support cannot register tray icons (no StatusNotifierItem), so no bar or extension can show one. Everything - including **Quit** - is in the ⋯ menu of the controls strip.
+
+**To quit:** choose **Quit** in the ⋯ menu of the controls strip (or the tray menu, where a tray exists), or press Ctrl+C in the terminal you started it from. On a desktop without a tray, closing the strip window also quits the overlay. Where a tray exists, closing the strip just hides it, and the tray's **Show controls strip** brings it back.
 
 ## 3. Using it
 
 - **Place it:** drag the move grip on the controls strip (the row of buttons above the overlay). **Size it:** drag the resize grip next to it. **Collapse it:** the button beside the grips.
-- **Where the strip sits:** the ⋯ menu's **Strip position** chooses top left, top right (the default), center, bottom left or bottom right relative to the overlay. Center sits on the overlay's bottom row of keys, with the strip's centerline in line with that row. The choice is saved with the other settings.
+- **Where the strip sits:** the ⋯ menu's **Strip position** chooses top left, top right (the default), center, bottom left or bottom right relative to the overlay. Center sits in the open band between the board's finger cluster and its thumb cluster, so it never covers a key. The choice is saved with the other settings.
 - Clicks anywhere else on the overlay, keys included, pass through to the window underneath.
 - **Hyprland only:** the pass-through needs one line in the Hyprland config, because Hyprland ignores the input region the overlay uses for it (hyprwm/Hyprland#11834):
 
@@ -160,7 +162,7 @@ Every run is also logged to `~/.local/state/keybard-overlay/overlay.log`.
 ## Troubleshooting
 
 - **The board never connects:** check that you ran step 1 and replugged the board. `--diagnose` shows `CANNOT OPEN` when the permission is missing.
-- **No tray icon on GNOME:** plain GNOME has no tray. Ubuntu's desktop includes one; on Fedora and others, install the "AppIndicator and KStatusNotifierItem Support" GNOME extension. The overlay still works without the tray; **Open Keybard** is then reached from Keybard itself, and Ctrl+C in the terminal quits.
+- **No tray icon:** on X11, plain GNOME has no tray - Ubuntu's desktop includes one; on Fedora and others, install the "AppIndicator and KStatusNotifierItem Support" GNOME extension. On Wayland the icon never appears at all: Qt's Wayland support cannot register tray icons, so no bar or extension can show it. The overlay works fully without the tray; everything, including **Quit**, is in the ⋯ menu of the controls strip, and closing the strip window quits.
 - **A missing library error** (for example `libnss3` or `libasound`): install your distribution's `nss` and `alsa-lib` (or `libnss3` and `libasound2`) packages, and send the report.
 - **Black box behind the keys on X11:** the overlay needs a compositor to be see-through. GNOME, KDE Plasma and Cinnamon always have one; on Xfce turn on Settings > Window Manager Tweaks > Compositor; with i3 and other plain window managers, run a compositor such as picom.
 - **Website rules never match:** run `--probe-sites`. "AT-SPI: off" says why (install your distribution's `at-spi2-core` package; on GNOME on Wayland, turn on the GNOME extension above). "none (not-found)" with a Chrome-based browser means it was started before accessibility was on: restart it. Flatpak and Snap browsers are untested.
